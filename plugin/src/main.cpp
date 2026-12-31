@@ -9,6 +9,8 @@
 #include <hyprland/src/render/Context.hpp>
 #include <hyprland/src/render/pass/RectPassElement.hpp>
 #include <hyprland/src/desktop/view/window/Window.hpp>
+#include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
+#include <hyprland/src/output/Monitor.hpp>
 
 #include <vector>
 
@@ -31,7 +33,7 @@ namespace {
 
         // Monitor-local, device pixels (CRectPassElement scales back by the monitor scale).
         CRectPassElement::SRectData data;
-        data.box           = CBox{(pos.x - ev.monitor->m_position.x) * scale, (pos.y - ev.monitor->m_position.y) * scale, size.x * scale, size.y * scale};
+        data.box           = CBox{Vector2D{(pos.x - ev.monitor->m_position.x) * scale, (pos.y - ev.monitor->m_position.y) * scale}, Vector2D{size.x * scale, size.y * scale}};
         data.color         = CHyprColor(1.0, 1.0, 1.0, 0.12);
         data.round         = static_cast<int>(window->presentation().rounding() * scale);
         data.roundingPower = window->presentation().roundingPower();
