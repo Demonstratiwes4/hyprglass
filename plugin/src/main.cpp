@@ -146,15 +146,6 @@ namespace {
         virtual ~CGlassPassElement() = default;
 
         std::vector<UP<IPassElement>> draw(Render::CRenderContext& ctx) override {
-            // DIAGNOSTIC: solid red tint instead of the glass, to see where this pass lands in z-order.
-            {
-                CRectPassElement::SRectData dbg;
-                dbg.box   = m_data.box;
-                dbg.color = CHyprColor(1.0, 0.0, 0.0, 0.5);
-                std::vector<UP<IPassElement>> dout;
-                dout.emplace_back(makeUnique<CRectPassElement>(dbg));
-                return dout;
-            }
             CRegion damage = ctx.m_data.damage.copy();
             damage.intersect(m_data.box.x, m_data.box.y, m_data.box.w, m_data.box.h);
             if (damage.empty())
