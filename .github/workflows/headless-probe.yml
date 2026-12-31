@@ -119,13 +119,21 @@ jobs:
       - name: Check plugin is loaded
         run: |
           export XDG_RUNTIME_DIR="/tmp/hx"
+          export HYPRLAND_INSTANCE_SIGNATURE="$(ls /tmp/hx/hypr 2>/dev/null | head -1)"
           HL="$(cat hl.path)"
-          OUT="$( ("$HL/bin/hyprctl" plugin list; echo "---version"; "$HL/bin/hyprctl" version) 2>&1 | head -80 )"
-          python3 -c "
+          OUT="$( ("$HL/bin/hyprctl" plugin list; echo "---version"; "$HL/bin/hyprctl" version; echo "---monitors"; "$HL/bin/hyprctl" monitors) 2>&1 | head -80 )"
+          LOGP="$(find /tmp/hx -name hyprland.log 2>/dev/null | head -1 | xargs -r grep -i 'plugin\|hyprglass' | tail -30)"
+          GLASS="$(tail -40 /tmp/hyprglass.log 2>&1)"
+          python3 - "$OUT" "$LOGP" "$GLASS" <<'PY'
           import sys
-          msg = sys.stdin.read().replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
-          print('::notice title=plugin-report::' + msg)
-          " <<< "$OUT"
+          def emit(title, text, limit=3500):
+              text = text[-limit:]
+              msg = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print("::notice title=%s::%s" % (title, msg))
+          emit("plugin-report", sys.argv[1], 3000)
+          emit("plugin-log", sys.argv[2], 3000)
+          emit("glass-log", sys.argv[3], 3000)
+          PY
 
       - name: Upload logs
         if: always()
