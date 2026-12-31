@@ -234,7 +234,7 @@ void main() {
             g_gl.failed = true;
             return false;
         }
-        Log::logger->log(Log::INFO, "hyprglass: glass shader linked");
+        Log::logger->log(Log::WARN, "hyprglass: glass shader linked");
 
         g_gl.prog     = prog;
         g_gl.locProj  = glGetUniformLocation(prog, "uProj");
@@ -320,7 +320,7 @@ void main() {
                 static bool loggedDraw = false;
                 if (!loggedDraw) {
                     loggedDraw = true;
-                    Log::logger->log(Log::INFO, "hyprglass: glass pass drawing");
+                    Log::logger->log(Log::WARN, "hyprglass: glass pass drawing");
                 }
             }
 
