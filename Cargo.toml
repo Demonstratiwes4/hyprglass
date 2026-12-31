@@ -11,5 +11,9 @@ winit = "0.29"
 pollster = "0.3"
 bytemuck = { version = "1", features = ["derive"] }
 
+# Used only by tests: validates the WGSL shader with the same front end wgpu uses.
+[dev-dependencies]
+naga = { version = "0.20", features = ["wgsl-in", "validate"] }
+
 [profile.release]
 opt-level = 3

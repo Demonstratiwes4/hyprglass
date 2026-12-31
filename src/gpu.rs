@@ -211,3 +211,22 @@ impl Gpu {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    /// Parses and validates glass.wgsl with naga, the same front end wgpu uses at runtime.
+    #[test]
+    fn shader_is_valid_wgsl() {
+        let src = include_str!("glass.wgsl");
+        let module = match naga::front::wgsl::parse_str(src) {
+            Ok(m) => m,
+            Err(e) => panic!("{}", e.emit_to_string(src)),
+        };
+        naga::valid::Validator::new(
+            naga::valid::ValidationFlags::all(),
+            naga::valid::Capabilities::empty(),
+        )
+        .validate(&module)
+        .expect("shader validation failed");
+    }
+}
