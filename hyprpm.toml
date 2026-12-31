@@ -1,0 +1,11 @@
+[repository]
+name = "hyprglass"
+authors = ["Demonstratiwes4"]
+
+[hyprglass]
+description = "Liquid-glass effect for the whole window: blurred backdrop with lens refraction"
+authors = ["Demonstratiwes4"]
+output = "hyprglass.so"
+build = [
+    "make all",
+]
