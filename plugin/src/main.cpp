@@ -223,6 +223,24 @@ namespace {
                 return {};
 
             // Single pass, no blur: the glass shows the backdrop as it is (sharp), only refracted.
+            if (m_data.ring) {
+                // DIAGNOSTIC: solid red ring, proves the new build is loaded and drawing.
+                const CBox& o = m_data.box;
+                const CBox& i = m_data.inner;
+                const CBox  rects[4] = {
+                    CBox{o.x, o.y, o.w, i.y - o.y},
+                    CBox{o.x, i.y + i.h, o.w, o.y + o.h - (i.y + i.h)},
+                    CBox{o.x, i.y, i.x - o.x, i.h},
+                    CBox{i.x + i.w, i.y, o.x + o.w - (i.x + i.w), i.h},
+                };
+                for (const auto& r : rects) {
+                    CRectPassElement::SRectData rd;
+                    rd.color = CHyprColor(1.0, 0.0, 0.0, 1.0);
+                    rd.box   = r;
+                    g_pHyprRenderer->draw(ctx, rd, damage);
+                }
+                return {};
+            }
             const auto verts = m_data.ring ? buildRingMesh(m_data.box, m_data.inner, tex->m_size)
                                            : buildLensMesh(m_data.box, tex->m_size, m_data.scale, Vector2D{0.0, 0.0});
             Render::GL::g_pHyprOpenGL->renderTextureMesh(ctx, tex, m_data.box, verts,
