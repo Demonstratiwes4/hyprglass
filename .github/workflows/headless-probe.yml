@@ -142,6 +142,66 @@ jobs:
           emit("glass-log", sys.argv[3], 3000)
           PY
 
+      - name: Window and screenshot
+        run: |
+          export XDG_RUNTIME_DIR="/tmp/hx"
+          export HYPRLAND_INSTANCE_SIGNATURE="$(ls /tmp/hx/hypr 2>/dev/null | head -1)"
+          HL="$(cat hl.path)"
+          FOOT="$(nix build nixpkgs#foot --no-link --print-out-paths 2>>"$RUNNER_TEMP/shot-build.txt" | head -1)"
+          GRIM="$(nix build nixpkgs#grim --no-link --print-out-paths 2>>"$RUNNER_TEMP/shot-build.txt" | head -1)"
+          WL="$(ls /tmp/hx | grep '^wayland-' | grep -v lock | head -1 || true)"
+          "$HL/bin/hyprctl" dispatch exec "$FOOT/bin/foot sh -c 'echo HELLO WORLD TEST; sleep 900'" > "$RUNNER_TEMP/exec.txt" 2>&1 || true
+          sleep 6
+          "$HL/bin/hyprctl" clients > "$RUNNER_TEMP/clients.txt" 2>&1 || true
+          WAYLAND_DISPLAY="$WL" "$GRIM/bin/grim" "$RUNNER_TEMP/shot.png" > "$RUNNER_TEMP/grim.txt" 2>&1 || true
+          pip install -q pillow > "$RUNNER_TEMP/pip.txt" 2>&1 || true
+          python3 - "$RUNNER_TEMP" <<'PY'
+          import os, sys
+          d = sys.argv[1]
+          def rd(name, limit=3000):
+              try:
+                  return open(os.path.join(d, name), errors="replace").read()[-limit:]
+              except Exception as e:
+                  return "unreadable: %s" % e
+          def emit(title, text, limit=3500):
+              text = text[-limit:]
+              msg = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print("::notice title=%s::%s" % (title, msg))
+          emit("shot-exec", "WL=" + os.environ.get("WL", "") + "\n" + rd("exec.txt", 600) + "\n" + rd("grim.txt", 600), 1500)
+          emit("shot-clients", rd("clients.txt", 1500), 1500)
+          try:
+              from PIL import Image
+              im = Image.open(os.path.join(d, "shot.png")).convert("RGB")
+              w, h = im.size
+              px = im.getdata()
+              colors = len(set(px))
+              total = [0, 0, 0]
+              for (r, g, b) in px:
+                  total[0] += r; total[1] += g; total[2] += b
+              n = w * h
+              stats = "size=%dx%d colors=%d mean=(%d,%d,%d)" % (w, h, colors, total[0] // n, total[1] // n, total[2] // n)
+              emit("shot-stats", stats, 500)
+          except Exception as e:
+              emit("shot-stats", "no image: %s; %s" % (e, rd("pip.txt", 500)), 800)
+          PY
+          tail -20 "$RUNNER_TEMP/hypr.out" > /dev/null 2>&1 || true
+          find /tmp/hx -name hyprland.log -exec grep -i 'hyprglass' {} + 2>/dev/null | tail -20 > "$RUNNER_TEMP/glass.txt" || true
+          python3 - "$RUNNER_TEMP" <<'PY'
+          import os, sys
+          d = sys.argv[1]
+          text = open(os.path.join(d, "glass.txt"), errors="replace").read()[-3000:] if os.path.exists(os.path.join(d, "glass.txt")) else "none"
+          msg = (text or "none").replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          print("::notice title=glass-hyprlog::" + msg)
+          PY
+          cp /tmp/hyprglass.log "$RUNNER_TEMP/glass-file.txt" 2>/dev/null || echo "no /tmp/hyprglass.log" > "$RUNNER_TEMP/glass-file.txt"
+          python3 - "$RUNNER_TEMP" <<'PY'
+          import os, sys
+          d = sys.argv[1]
+          t = open(os.path.join(d, "glass-file.txt"), errors="replace").read()[-3000:]
+          msg = t.replace("%", "%25").replace("\\r", "%0D").replace("\\n", "%0A")
+          print("::notice title=glass-file::" + msg)
+          PY
+
       - name: Upload logs
         if: always()
         uses: actions/upload-artifact@v4
