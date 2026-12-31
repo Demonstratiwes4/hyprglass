@@ -238,12 +238,6 @@ namespace {
         if (!window)
             return;
 
-        // Glass only sits behind translucent windows: an opaque window hides it anyway, and drawing it
-        // under the focused (opaque) window is what distorted that window's text.
-        const auto pres = window->presentation().renderPresentation();
-        if (pres.alpha * pres.fadeAlpha >= 0.999F || (window->m_ruleApplicator && window->m_ruleApplicator->opaque().valueOrDefault()))
-            return;
-
         // Glass replaces Hyprland's own blur for this window. Without noblur, Hyprland composites the
         // window against its pre-frame blur cache, which does not contain the glass (hyprnux/hyprglass #46).
         if (window->m_ruleApplicator && !window->m_ruleApplicator->noBlur().valueOrDefault())
