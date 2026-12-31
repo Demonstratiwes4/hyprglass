@@ -86,5 +86,19 @@ Requirements:
   window rule (`opacity`) or `decoration:active_opacity` / `decoration:inactive_opacity`.
   Opaque windows hide the glass completely.
 
+Example for the Lua config (`~/.config/hypr/hyprland.lua`), the default in Hyprland 0.57.
+Not tested here, check the option names against your Hyprland version:
+
+```lua
+hl.config({
+    decoration = {
+        active_opacity   = 0.85,
+        inactive_opacity = 0.8,
+        rounding         = 16,
+        blur = { enabled = true },
+    },
+})
+```
+
 The plugin name is `hyprglass`. If another plugin with the same name is installed, unload it
 first, because hyprpm and `hyprctl plugin load` may pick the wrong one.
