@@ -109,7 +109,8 @@ for sx, sy in [(x + 40, y + 40), (x + 300, y + 200), (x + w - 60, y + h - 60), (
         samples.append("(%d,%d) on=%s off=%s bg=%s" % (sx, sy, px_on_at(on, sx, sy), px_on_at(off, sx, sy), px_on_at(bg, sx, sy) if bg else "-"))
 note("pixel-samples", " | ".join(samples))
 glass_log = os.path.join(out, "glass-on.log")
-note("pixel-glasslog", "lines=%d" % (len(open(glass_log).read().splitlines()) if os.path.exists(glass_log) else -1))
+glass_text = open(glass_log, errors="replace").read() if os.path.exists(glass_log) else "none"
+note("pixel-glasslog", glass_text[-1500:])
 
 note(
     "pixel-metrics",
