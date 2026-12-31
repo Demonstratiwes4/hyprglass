@@ -62,7 +62,10 @@ jobs:
           rm -rf "$XDG_RUNTIME_DIR"; mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
           BIN="$HL/bin/Hyprland"
           if [ -x "$HL/bin/.Hyprland-wrapped" ]; then BIN="$HL/bin/.Hyprland-wrapped"; fi
-          cat > "$RUNNER_TEMP/hypr.conf" <<EOF
+          cat > "$RUNNER_TEMP/hypr.lua" <<EOF
+          hl.monitor({ output = "", mode = "1024x768@60", position = "0x0", scale = 1 })
+          hl.plugin.load("$RUNNER_TEMP/hyprglass.so")
+          EOF
           monitor = HEADLESS-1, 1920x1080@60, 0x0, 1
           plugin = $RUNNER_TEMP/hyprglass.so
           EOF
@@ -84,7 +87,7 @@ jobs:
           ls "$MESA/lib/dri" 2>/dev/null | head -30 >> "$RUNNER_TEMP/bin.txt" || true
           (
             export HYPRLAND_HEADLESS_ONLY=1 WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman AQ_TRACE=1 LIBSEAT_BACKEND=noop GBM_BACKENDS_PATH="$MESA/lib/gbm" LIBGL_DRIVERS_PATH="$MESA/lib/dri" __EGL_VENDOR_LIBRARY_DIRS="$MESA/share/glvnd/egl_vendor.d" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR"
-            "$BIN" -c "$RUNNER_TEMP/hypr.conf" > "$RUNNER_TEMP/hypr.out" 2>&1
+            "$BIN" -c "$RUNNER_TEMP/hypr.lua" > "$RUNNER_TEMP/hypr.out" 2>&1
             echo "EXIT=$?" >> "$RUNNER_TEMP/hypr.out"
           ) &
           sleep 20
