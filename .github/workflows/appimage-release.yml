@@ -1,0 +1,46 @@
+name: AppImage release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to create, e.g. v0.1.0"
+        required: true
+        default: "v0.1.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-22.04
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check Rust toolchain
+        run: |
+          cargo --version
+          rustc --version
+
+      - name: Run tests
+        run: cargo test --release
+
+      - name: Build AppImage
+        run: packaging/build-appimage.sh
+
+      - name: Publish GitHub release
+        run: |
+          set -euo pipefail
+          ASSET="$(ls dist/*.AppImage)"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" --clobber
+          else
+            gh release create "$TAG" "$ASSET" \
+              --target "$GITHUB_SHA" \
+              --title "hyprglass $TAG" \
+              --notes "Single-file Linux AppImage (x86_64) built from commit ${GITHUB_SHA:0:7}. Run: chmod +x hyprglass-*.AppImage && ./hyprglass-*.AppImage --frames 1"
+          fi
+          gh release view "$TAG" --json url,assets --jq '.url, (.assets[].name)'
