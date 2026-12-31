@@ -35,7 +35,7 @@ export GBM_BACKENDS_PATH="$MESA/lib/gbm"
 export LIBGL_DRIVERS_PATH="$MESA/lib/dri"
 export __EGL_VENDOR_LIBRARY_DIRS="$MESA/share/glvnd/egl_vendor.d"
 
-"$BIN" -c "$CFG" > "$OUT/hypr-$MODE.out" 2>&1 &
+"$BIN" -c "$CFG" > "$OUT/hypr-$MODE.out" 2>&1 < /dev/null 3>&- 4>&- &
 PID=$!
 
 sleep 30
@@ -53,6 +53,7 @@ kill "$PID" 2>/dev/null || true
 sleep 3
 pkill -9 -f "Hyprland-wrapped" 2>/dev/null || true
 pkill -9 -f "$SWAYBG" 2>/dev/null || true
+pkill -9 -f "foot -o colors" 2>/dev/null || true
 sleep 2
 rm -f /tmp/hyprglass.log
 exit 0
