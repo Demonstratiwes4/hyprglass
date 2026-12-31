@@ -13,7 +13,6 @@
 #include <hyprland/src/render/Renderer.hpp>
 #include <hyprland/src/render/OpenGL.hpp>
 #include <hyprland/src/render/Texture.hpp>
-#include <hyprland/src/debug/log/Logger.hpp>
 #include <hyprland/src/protocols/types/SurfaceState.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/render/pass/RectPassElement.hpp>
@@ -29,6 +28,9 @@
 #include <hyprland/src/output/Monitor.hpp>
 
 #include <algorithm>
+#include <cstdio>
+#include <set>
+#include <string>
 #include <cstddef>
 #include <cmath>
 #include <vector>
@@ -143,6 +145,18 @@ namespace {
         return verts;
     }
 
+    // Diagnostics: the Hyprland rolling log is flooded by DEBUG lines, so status goes to a file.
+    // Each distinct message is written once.
+    void diag(const std::string& msg) {
+        static std::set<std::string> seen;
+        if (!seen.insert(msg).second)
+            return;
+        if (FILE* f = std::fopen("/tmp/hyprglass.log", "a")) {
+            std::fprintf(f, "%s\n", msg.c_str());
+            std::fclose(f);
+        }
+    }
+
     // Glass shader: refracted backdrop (snapshot, lightly blurred) shown only where the window itself
     // is transparent. Where the window has content (alpha 1) the glass is removed, so text stays clean.
     constexpr const char* GLASS_VERT = R"(#version 300 es
@@ -195,7 +209,7 @@ void main() {
         if (!ok) {
             GLchar info[1024] = {};
             glGetShaderInfoLog(sh, sizeof(info), nullptr, info);
-            Log::logger->log(Log::ERR, "hyprglass: shader compile failed: {}", info);
+            diag(std::string("shader compile failed: ") + info);
             glDeleteShader(sh);
             return 0;
         }
@@ -229,12 +243,12 @@ void main() {
         if (!ok) {
             GLchar info[1024] = {};
             glGetProgramInfoLog(prog, sizeof(info), nullptr, info);
-            Log::logger->log(Log::ERR, "hyprglass: shader link failed: {}", info);
+            diag(std::string("shader link failed: ") + info);
             glDeleteProgram(prog);
             g_gl.failed = true;
             return false;
         }
-        Log::logger->log(Log::WARN, "hyprglass: glass shader linked");
+        diag("glass shader linked");
 
         g_gl.prog     = prog;
         g_gl.locProj  = glGetUniformLocation(prog, "uProj");
@@ -306,13 +320,16 @@ void main() {
             if (!tex || !tex->ok())
                 return {};
 
-            if (!ensureGlassProgram())
+            diag("draw entered");
+            if (!ensureGlassProgram()) {
+                diag("ensureGlassProgram failed");
                 return {};
+            }
             if (!m_data.windowTex || !m_data.windowTex->ok()) {
                 static bool warned = false;
                 if (!warned) {
                     warned = true;
-                    Log::logger->log(Log::ERR, "hyprglass: window texture missing, glass skipped");
+                    diag("window texture missing, glass skipped");
                 }
                 return {};
             }
@@ -320,7 +337,7 @@ void main() {
                 static bool loggedDraw = false;
                 if (!loggedDraw) {
                     loggedDraw = true;
-                    Log::logger->log(Log::WARN, "hyprglass: glass pass drawing");
+                    diag("glass pass drawing");
                 }
             }
 
@@ -396,13 +413,18 @@ void main() {
     };
 
     void onRenderStage(Event::SRenderStageEvent ev) {
+        if (ev.stage == RENDER_PRE_WINDOW)
+            diag("stage PRE_WINDOW seen");
         if (ev.stage != RENDER_PRE_WINDOW || !ev.context || !ev.monitor)
             return;
 
         auto& ctx    = ev.context->get();
         auto  window = ctx.m_data.currentWindow.lock();
-        if (!window)
+        if (!window) {
+            diag("PRE_WINDOW without currentWindow");
             return;
+        }
+        diag("PRE_WINDOW with window");
 
         // Glass replaces Hyprland's own blur for this window. Without noblur, Hyprland composites the
         // window against its pre-frame blur cache, which does not contain the glass (hyprnux/hyprglass #46).
@@ -418,8 +440,10 @@ void main() {
                           Vector2D{size.x * scale, size.y * scale}};
         data.scale = scale;
         data.owner = window;
-        if (!window->wlSurface() || !window->wlSurface()->resource())
+        if (!window->wlSurface() || !window->wlSurface()->resource()) {
+            diag("window has no surface resource");
             return;
+        }
         data.windowTex = window->wlSurface()->resource()->m_current.texture;
 
         // Use the renderer helper: it respects the current (nested) pass, so the glass is inserted
