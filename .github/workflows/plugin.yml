@@ -1,0 +1,49 @@
+name: Hyprland plugin build
+
+# Builds plugin/ against the Hyprland v0.57.2 headers from Nix (the same toolchain Hyprland uses).
+on:
+  workflow_dispatch:
+  push:
+    branches: [arena/7c26639d-hyprglass]
+    paths: ['plugin/**', '.github/workflows/plugin.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v31
+        with:
+          nix_path: nixpkgs=channel:nixos-unstable
+          extra_nix_config: |
+            accept-flake-config = true
+
+      - name: Build Hyprland v0.57.2 headers (dev output)
+        run: nix build "github:hyprwm/Hyprland/v0.57.2#hyprland.dev" --print-out-paths --no-link > dev.path
+
+      - name: Build plugin
+        run: |
+          DEV="$(cat dev.path)"
+          set +e
+          nix develop "github:hyprwm/Hyprland/v0.57.2" --command bash -c "
+            export PKG_CONFIG_PATH=$DEV/share/pkgconfig:\$PKG_CONFIG_PATH
+            cd plugin && cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j2
+          " > build.log 2>&1
+          rc=$?
+          cat build.log
+          grep -E '^[^ ]+:[0-9]+:[0-9]+: (error|warning)' build.log \
+            | sed -E 's/^([^:]+):([0-9]+):([0-9]+): (error|warning)[^:]*: (.*)$/::\4 file=\1,line=\2,col=\3::\5/' || true
+          grep -E 'Error|error:' build.log | head -20 | sed 's/^/::error::/' || true
+          exit $rc
+
+      - name: Upload plugin
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hyprglass-plugin-v0.57.2
+          path: plugin/build/hyprglass.so

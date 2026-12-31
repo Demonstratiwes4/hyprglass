@@ -41,6 +41,6 @@ jobs:
             gh release create "$TAG" "$ASSET" \
               --target "$GITHUB_SHA" \
               --title "hyprglass $TAG" \
-              --notes "Single-file Linux AppImage (x86_64) built from commit ${GITHUB_SHA:0:7}. Run: chmod +x hyprglass-*.AppImage && ./hyprglass-*.AppImage --frames 1"
+              --notes "Single-file Linux AppImage (x86_64) built from commit ${GITHUB_SHA:0:7}. Run: chmod +x hyprglass-*.AppImage && ./hyprglass-*.AppImage (opens the glass window)"
           fi
           gh release view "$TAG" --json url,assets --jq '.url, (.assets[].name)'

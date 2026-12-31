@@ -3,3 +3,4 @@
 .venv/
 /dist
 /packaging/build
+hyprglass.so
