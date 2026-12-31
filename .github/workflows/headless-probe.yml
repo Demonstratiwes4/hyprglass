@@ -84,10 +84,16 @@ jobs:
           ls "$MESA/lib/dri" 2>/dev/null | head -30 >> "$RUNNER_TEMP/bin.txt" || true
           (
             export HYPRLAND_HEADLESS_ONLY=1 WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman AQ_TRACE=1 LIBSEAT_BACKEND=noop GBM_BACKENDS_PATH="$MESA/lib/gbm" LIBGL_DRIVERS_PATH="$MESA/lib/dri" __EGL_VENDOR_LIBRARY_DIRS="$MESA/share/glvnd/egl_vendor.d" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR"
-            "$BIN" -c "$RUNNER_TEMP/hypr.lua" > "$RUNNER_TEMP/hypr.out" 2>&1
-            echo "EXIT=$?" >> "$RUNNER_TEMP/hypr.out"
+            GDB="$(nix build nixpkgs#gdb --no-link --print-out-paths 2>>"$RUNNER_TEMP/gdb-build.txt" | head -1)/bin/gdb"
+            if [ -x "$GDB" ]; then
+              "$GDB" -batch -ex run -ex "thread apply all bt 25" -ex "info registers rip" --args "$BIN" -c "$RUNNER_TEMP/hypr.lua" > "$RUNNER_TEMP/hypr.out" 2>&1
+              echo "EXIT=$?" >> "$RUNNER_TEMP/hypr.out"
+            else
+              "$BIN" -c "$RUNNER_TEMP/hypr.lua" > "$RUNNER_TEMP/hypr.out" 2>&1
+              echo "EXIT=$?" >> "$RUNNER_TEMP/hypr.out"
+            fi
           ) &
-          sleep 20
+          sleep 45
           pgrep -a -f Hyprland > "$RUNNER_TEMP/procs.txt" || echo none > "$RUNNER_TEMP/procs.txt"
           ls -la "$XDG_RUNTIME_DIR" > "$RUNNER_TEMP/xdg.txt" 2>&1 || true
           find "$XDG_RUNTIME_DIR" -name 'hyprland.log' -exec cat {} + > "$RUNNER_TEMP/hyprlog.txt" 2>&1 || true
@@ -114,6 +120,7 @@ jobs:
           emit("hypr-out-tail", rd("hypr.out"), 1200)
           emit("crash", rd("crash.txt"), 1500)
           emit("mesa-build", rd("mesa-build.txt"), 1500)
+          emit("gdb-bt", "\n".join(l for l in rd("hypr.out").splitlines() if l.startswith(("#", "Thread", "Program", "rip", "[Inferior", "EXIT", "Signal", "0x")) or "signal" in l.lower()), 3500)
           PY
 
       - name: Check plugin is loaded
