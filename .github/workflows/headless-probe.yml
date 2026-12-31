@@ -70,9 +70,9 @@ jobs:
           export BG="$RUNNER_TEMP/bg.png"
           OUT="$RUNNER_TEMP/probe"
           python3 .github/probe/make_bg.py "$BG"
-          bash -x .github/probe/run_mode.sh off "$OUT"
-          bash -x .github/probe/run_mode.sh on "$OUT"
-          python3 .github/probe/compare.py "$OUT" 2>&1
+          timeout 200 bash -x .github/probe/run_mode.sh off "$OUT"
+          timeout 200 bash -x .github/probe/run_mode.sh on "$OUT"
+          timeout 120 python3 .github/probe/compare.py "$OUT" 2>&1
           echo "pixel step done"
           python3 - "$RUNNER_TEMP/pixel.log" >&3 <<'PY'
           import sys
