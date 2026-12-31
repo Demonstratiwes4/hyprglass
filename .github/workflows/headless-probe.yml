@@ -113,6 +113,7 @@ jobs:
           emit("hypr-out-key", "\n".join(l for l in rd("hypr.out").splitlines() if key.search(l)), 3500)
           emit("hypr-out-tail", rd("hypr.out"), 1200)
           emit("crash", rd("crash.txt"), 1500)
+          emit("mesa-build", rd("mesa-build.txt"), 1500)
           PY
 
       - name: Check plugin is loaded
