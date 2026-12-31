@@ -208,7 +208,9 @@ namespace {
                           Vector2D{size.x * scale, size.y * scale}};
         data.scale = scale;
 
-        ctx.m_pass.add(makeUnique<CGlassPassElement>(data));
+        // Use the renderer helper: it respects the current (nested) pass, so the glass is inserted
+        // right before this window, not at the top level of the frame.
+        g_pHyprRenderer->addPassElement(ctx, makeUnique<CGlassPassElement>(data));
     }
 } // namespace
 
