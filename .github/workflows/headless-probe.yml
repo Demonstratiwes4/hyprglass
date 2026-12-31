@@ -66,9 +66,6 @@ jobs:
           hl.monitor({ output = "", mode = "1024x768@60", position = "0x0", scale = 1 })
           hl.plugin.load("$RUNNER_TEMP/hyprglass.so")
           EOF
-          monitor = HEADLESS-1, 1920x1080@60, 0x0, 1
-          plugin = $RUNNER_TEMP/hyprglass.so
-          EOF
           "$BIN" --version > "$RUNNER_TEMP/version.txt" 2>&1 || echo "version exit=$?" >> "$RUNNER_TEMP/version.txt"
           MESA=""
           for ref in nixpkgs#mesa nixpkgs#mesa.drivers; do
