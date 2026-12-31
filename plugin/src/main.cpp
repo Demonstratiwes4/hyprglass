@@ -24,63 +24,110 @@
 #include <vector>
 
 namespace {
-    constexpr int   LENS_GRID       = 24;   // vertices per edge
     constexpr float BEVEL_DEVICE_PX = 90.F; // width of the soft refractive edge, logical px at scale 1
+    constexpr float GLASS_RADIUS    = 16.F;  // corner radius in logical px; keep equal to decoration:rounding
     constexpr float REFRACTION      = 0.35F; // displacement strength, multiplied by bevel width (soft, not strong)
     constexpr float GLASS_ALPHA     = 1.F;   // glass sits behind the window; the window itself stays sharp
 
     HANDLE                           g_handle = nullptr;
     std::vector<CHyprSignalListener> g_listeners;
 
-    // Lens mesh over `box` (monitor-local device px). Vertex positions stay on the grid;
-    // texture coordinates are pulled toward the centre near the edge, bending the backdrop.
+    constexpr int    RINGS      = 6;    // refraction rings from the rim inwards
+    constexpr int    SEG        = 8;    // segments per corner arc
+    constexpr double PI         = 3.14159265358979323846;
+
+    // Rounded-rect outline of `box` shrunk by `inset` (device px). Always 4*SEG points, in the same
+    // order for every inset, so rings can be stitched index to index.
+    std::vector<Vector2D> roundedRing(const CBox& box, double inset, double radius) {
+        const double half = std::min(box.w, box.h) * 0.5 - inset;
+        const double r    = std::clamp(radius - inset, 0.0, std::max(half, 0.0));
+        const double x0 = box.x + inset, y0 = box.y + inset;
+        const double x1 = box.x + box.w - inset, y1 = box.y + box.h - inset;
+        const double cx[4] = {x0 + r, x1 - r, x1 - r, x0 + r};
+        const double cy[4] = {y0 + r, y0 + r, y1 - r, y1 - r};
+        const double a0[4] = {PI, 1.5 * PI, 0.0, 0.5 * PI};
+
+        std::vector<Vector2D> pts;
+        pts.reserve(sc<size_t>(4 * SEG));
+        for (int c = 0; c < 4; ++c) {
+            for (int k = 0; k < SEG; ++k) {
+                const double a = a0[c] + (PI / 2.0) * k / SEG;
+                pts.emplace_back(cx[c] + r * std::cos(a), cy[c] + r * std::sin(a));
+            }
+        }
+        return pts;
+    }
+
+    // Glass mesh over the rounded box. Rings step inwards from the rim; the outer rings are pulled
+    // toward the centre (refraction), the inner area is filled with identity sampling.
     std::vector<SMeshRenderVertex> buildLensMesh(const CBox& box, const Vector2D& texSize, float scale) {
-        const double bevelPx      = BEVEL_DEVICE_PX * scale;
+        const double w           = box.w;
+        const double h           = box.h;
+        const double bevelPx     = std::min(BEVEL_DEVICE_PX * scale, 0.45 * std::min(w, h));
         const double refractionPx = REFRACTION * bevelPx;
-        const double cx           = box.x + box.w * 0.5;
-        const double cy           = box.y + box.h * 0.5;
+        const double radius      = std::min(GLASS_RADIUS * scale, 0.5 * std::min(w, h));
+        const double cx          = box.x + w * 0.5;
+        const double cy          = box.y + h * 0.5;
 
-        const auto   edgeT = [&](int i, int j) -> double {
-            const double px   = box.x + box.w * (sc<double>(i) / LENS_GRID);
-            const double py   = box.y + box.h * (sc<double>(j) / LENS_GRID);
-            const double edge = std::min({px - box.x, box.x + box.w - px, py - box.y, box.y + box.h - py});
-            const double s = std::clamp(1.0 - edge / bevelPx, 0.0, 1.0);
-            return s * s * (3.0 - 2.0 * s); // smoothstep: gentle falloff, no hard seam
-        };
-
-        const auto   vertexAt = [&](int i, int j) -> SMeshRenderVertex {
-            const double U    = sc<double>(i) / LENS_GRID;
-            const double V    = sc<double>(j) / LENS_GRID;
-            const double px   = box.x + box.w * U;
-            const double py   = box.y + box.h * V;
-            const double t    = edgeT(i, j);
-
-            const double dx   = cx - px;
-            const double dy   = cy - py;
-            const double len  = std::max(std::hypot(dx, dy), 1e-6);
-            const double s    = refractionPx * t * t / len;
-
-            const double sx = px + dx * s;
-            const double sy = py + dy * s;
+        const auto toVertex = [&](const Vector2D& p, double disp) -> SMeshRenderVertex {
+            double sx = p.x;
+            double sy = p.y;
+            if (disp > 0.0) {
+                const double dx  = cx - p.x;
+                const double dy  = cy - p.y;
+                const double len = std::max(std::hypot(dx, dy), 1e-6);
+                sx += dx / len * disp;
+                sy += dy / len * disp;
+            }
             return {
-                .x = sc<float>(U),
-                .y = sc<float>(V),
+                .x = sc<float>((p.x - box.x) / w),
+                .y = sc<float>((p.y - box.y) / h),
                 .u = sc<float>(sx / texSize.x),
                 .v = sc<float>(sy / texSize.y),
             };
         };
 
+        const int n = 4 * SEG;
+        std::vector<std::vector<Vector2D>>        rings;
+        std::vector<std::vector<SMeshRenderVertex>> ringVerts;
+        for (int k = 0; k <= RINGS; ++k) {
+            const double inset = bevelPx * k / RINGS;
+            const double s     = std::clamp(1.0 - inset / bevelPx, 0.0, 1.0);
+            const double t     = s * s * (3.0 - 2.0 * s); // smoothstep
+            const double disp  = refractionPx * t * t;
+
+            rings.push_back(roundedRing(box, inset, radius));
+            std::vector<SMeshRenderVertex> vs;
+            vs.reserve(sc<size_t>(n));
+            for (const auto& p : rings.back())
+                vs.push_back(toVertex(p, disp));
+            ringVerts.push_back(std::move(vs));
+        }
+
         std::vector<SMeshRenderVertex> verts;
-        verts.reserve(sc<size_t>(LENS_GRID) * LENS_GRID * 6);
-        for (int j = 0; j < LENS_GRID; ++j) {
-            for (int i = 0; i < LENS_GRID; ++i) {
-                verts.emplace_back(vertexAt(i, j));
-                verts.emplace_back(vertexAt(i, j + 1));
-                verts.emplace_back(vertexAt(i + 1, j));
-                verts.emplace_back(vertexAt(i + 1, j));
-                verts.emplace_back(vertexAt(i, j + 1));
-                verts.emplace_back(vertexAt(i + 1, j + 1));
+        verts.reserve(sc<size_t>(RINGS * n * 6 + n * 3));
+        for (int k = 0; k < RINGS; ++k) {
+            const auto& outer = ringVerts[k];
+            const auto& inner = ringVerts[k + 1];
+            for (int i = 0; i < n; ++i) {
+                const int j = (i + 1) % n;
+                verts.push_back(outer[i]);
+                verts.push_back(inner[i]);
+                verts.push_back(outer[j]);
+                verts.push_back(outer[j]);
+                verts.push_back(inner[i]);
+                verts.push_back(inner[j]);
             }
+        }
+
+        // Interior: fan from the centre over the innermost ring, no displacement.
+        const auto centre = toVertex(Vector2D{cx, cy}, 0.0);
+        const auto& core  = rings[RINGS];
+        for (int i = 0; i < n; ++i) {
+            const int j = (i + 1) % n;
+            verts.push_back(centre);
+            verts.push_back(toVertex(core[i], 0.0));
+            verts.push_back(toVertex(core[j], 0.0));
         }
         return verts;
     }
