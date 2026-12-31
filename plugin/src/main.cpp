@@ -1,7 +1,7 @@
 // hyprglass: liquid-glass windows for Hyprland (v0.57.2 ABI).
 //
 // Before each window is drawn, a glass pass element is added behind it (windows stay sharp on top):
-//   1. the backdrop under the window is captured (sharp, no blur);
+//   1. the backdrop under the window is captured;
 //   2. that backdrop is drawn through a lens mesh: UVs are pulled toward the centre
 //      near the bevelled edge, which bends the background like a glass rim;
 //   3. the window is then drawn over it; window transparency (opacity < 1) lets the glass show through.
@@ -12,6 +12,7 @@
 #include <hyprland/src/render/Context.hpp>
 #include <hyprland/src/render/Renderer.hpp>
 #include <hyprland/src/render/OpenGL.hpp>
+#include <hyprland/src/render/Texture.hpp>
 #include <hyprland/src/render/pass/RectPassElement.hpp>
 #include <hyprland/src/render/pass/PassElement.hpp>
 #include <hyprland/src/helpers/DeformableMesh.hpp>
@@ -25,6 +26,7 @@
 #include <hyprland/src/output/Monitor.hpp>
 
 #include <algorithm>
+#include <cstddef>
 #include <cmath>
 #include <vector>
 
@@ -138,6 +140,103 @@ namespace {
         return verts;
     }
 
+    // Glass shader: refracted backdrop (snapshot, lightly blurred) shown only where the window itself
+    // is transparent. Where the window has content (alpha 1) the glass is removed, so text stays clean.
+    constexpr const char* GLASS_VERT = R"(#version 300 es
+uniform mat3 uProj;
+layout(location = 0) in vec2 aPos;  // position inside the glass box, 0..1
+layout(location = 1) in vec2 aSnap; // refracted uv into the backdrop snapshot
+out vec2 vSnap;
+out vec2 vWin;
+void main() {
+    gl_Position = vec4((uProj * vec3(aPos, 1.0)).xy, 0.0, 1.0);
+    vSnap = aSnap;
+    vWin  = aPos;
+}
+)";
+
+    constexpr const char* GLASS_FRAG = R"(#version 300 es
+precision highp float;
+uniform sampler2D uSnap;
+uniform sampler2D uWin;
+uniform vec2  uTexel;
+uniform float uAlpha;
+in vec2 vSnap;
+in vec2 vWin;
+out vec4 fragColor;
+void main() {
+    vec3 c = texture(uSnap, vSnap).rgb;
+    c += texture(uSnap, vSnap + vec2( uTexel.x, 0.0)).rgb;
+    c += texture(uSnap, vSnap + vec2(-uTexel.x, 0.0)).rgb;
+    c += texture(uSnap, vSnap + vec2(0.0,  uTexel.y)).rgb;
+    c += texture(uSnap, vSnap + vec2(0.0, -uTexel.y)).rgb;
+    c /= 5.0;
+    float winA = texture(uWin, vWin).a;
+    fragColor = vec4(c, (1.0 - winA) * uAlpha);
+}
+)";
+
+    struct SGlassGL {
+        GLuint prog = 0, vao = 0, vbo = 0;
+        GLint  locProj = -1, locSnap = -1, locWin = -1, locTexel = -1, locAlpha = -1;
+        bool   failed = false;
+    };
+    SGlassGL g_gl;
+
+    GLuint compileShader(GLenum type, const char* src) {
+        const GLuint sh = glCreateShader(type);
+        glShaderSource(sh, 1, &src, nullptr);
+        glCompileShader(sh);
+        GLint ok = 0;
+        glGetShaderiv(sh, GL_COMPILE_STATUS, &ok);
+        if (!ok) {
+            glDeleteShader(sh);
+            return 0;
+        }
+        return sh;
+    }
+
+    bool ensureGlassProgram() {
+        if (g_gl.prog)
+            return true;
+        if (g_gl.failed)
+            return false;
+
+        const GLuint vs = compileShader(GL_VERTEX_SHADER, GLASS_VERT);
+        const GLuint fs = compileShader(GL_FRAGMENT_SHADER, GLASS_FRAG);
+        if (!vs || !fs) {
+            g_gl.failed = true;
+            return false;
+        }
+
+        const GLuint prog = glCreateProgram();
+        glAttachShader(prog, vs);
+        glAttachShader(prog, fs);
+        glBindAttribLocation(prog, 0, "aPos");
+        glBindAttribLocation(prog, 1, "aSnap");
+        glLinkProgram(prog);
+        glDeleteShader(vs);
+        glDeleteShader(fs);
+
+        GLint ok = 0;
+        glGetProgramiv(prog, GL_LINK_STATUS, &ok);
+        if (!ok) {
+            glDeleteProgram(prog);
+            g_gl.failed = true;
+            return false;
+        }
+
+        g_gl.prog     = prog;
+        g_gl.locProj  = glGetUniformLocation(prog, "uProj");
+        g_gl.locSnap  = glGetUniformLocation(prog, "uSnap");
+        g_gl.locWin   = glGetUniformLocation(prog, "uWin");
+        g_gl.locTexel = glGetUniformLocation(prog, "uTexel");
+        g_gl.locAlpha = glGetUniformLocation(prog, "uAlpha");
+        glGenVertexArrays(1, &g_gl.vao);
+        glGenBuffers(1, &g_gl.vbo);
+        return true;
+    }
+
     // Snapshot of the frame taken right before a glass pass; the glass samples this copy so it never
     // reads the framebuffer it is drawing into.
     SP<Render::IFramebuffer> g_snapshotFB;
@@ -160,6 +259,7 @@ namespace {
             CBox       box;
             float      scale = 1.F;
             PHLWINDOWREF owner;
+            SP<Render::ITexture> windowTex; // the window's own surface, used as alpha mask
         };
 
         explicit CGlassPassElement(const SData& data) : m_data(data) {
@@ -196,22 +296,53 @@ namespace {
             if (!tex || !tex->ok())
                 return {};
 
-            // Slight blur of the backdrop only (window content is drawn over the glass, not blurred):
-            // average of 9 taps, a few px apart, through the lens mesh.
-            const double r = BLUR_DEVICE_PX * m_data.scale;
-            const Vector2D offsets[BLUR_TAPS] = {
-                {0.0, 0.0}, {r, 0.0}, {-r, 0.0}, {0.0, r}, {0.0, -r},
-                {r * 0.7, r * 0.7}, {-r * 0.7, r * 0.7}, {r * 0.7, -r * 0.7}, {-r * 0.7, -r * 0.7},
-            };
-            for (int i = 0; i < BLUR_TAPS; ++i) {
-                const auto verts = buildLensMesh(m_data.box, tex->m_size, m_data.scale, offsets[i]);
-                Render::GL::g_pHyprOpenGL->renderTextureMesh(ctx, tex, m_data.box, verts,
-                                                     Render::GL::CHyprOpenGLImpl::STextureRenderData{
-                                                         .damage        = &damage,
-                                                         .a             = 1.F / static_cast<float>(i + 1),
-                                                         .allowCustomUV = true,
-                                                     });
-            }
+            if (!ensureGlassProgram() || !m_data.windowTex || !m_data.windowTex->ok())
+                return {};
+
+            const auto verts = buildLensMesh(m_data.box, tex->m_size, m_data.scale, Vector2D{0.0, 0.0});
+            const double r   = BLUR_DEVICE_PX * m_data.scale;
+            const auto   mat = g_pHyprRenderer->projectBoxToTarget(ctx, m_data.box);
+
+            glUseProgram(g_gl.prog);
+            glBindVertexArray(g_gl.vao);
+            glBindBuffer(GL_ARRAY_BUFFER, g_gl.vbo);
+            glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(verts.size() * sizeof(SMeshRenderVertex)), verts.data(), GL_STREAM_DRAW);
+            glEnableVertexAttribArray(0);
+            glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(SMeshRenderVertex), reinterpret_cast<const void*>(offsetof(SMeshRenderVertex, x)));
+            glEnableVertexAttribArray(1);
+            glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(SMeshRenderVertex), reinterpret_cast<const void*>(offsetof(SMeshRenderVertex, u)));
+
+            glUniformMatrix3fv(g_gl.locProj, 1, GL_TRUE, mat.getMatrix());
+            glUniform1i(g_gl.locSnap, 0);
+            glUniform1i(g_gl.locWin, 1);
+            glUniform2f(g_gl.locTexel, static_cast<float>(r / tex->m_size.x), static_cast<float>(r / tex->m_size.y));
+            glUniform1f(g_gl.locAlpha, 1.F);
+
+            glActiveTexture(GL_TEXTURE0);
+            tex->bind();
+            glActiveTexture(GL_TEXTURE1);
+            m_data.windowTex->bind();
+            glActiveTexture(GL_TEXTURE0);
+
+            Render::GL::g_pHyprOpenGL->blend(true);
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            Render::GL::g_pHyprOpenGL->setCapStatus(GL_SCISSOR_TEST, true);
+            damage.forEachRect([&ctx, &verts](const auto& RECT) {
+                Render::GL::g_pHyprOpenGL->scissor(ctx, &RECT, ctx.m_data.transformDamage);
+                glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(verts.size()));
+            });
+            Render::GL::g_pHyprOpenGL->setCapStatus(GL_SCISSOR_TEST, false);
+            glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA); // Hyprland composites premultiplied
+
+            m_data.windowTex->unbind();
+            glActiveTexture(GL_TEXTURE1);
+            glActiveTexture(GL_TEXTURE0);
+            tex->unbind();
+            glDisableVertexAttribArray(0);
+            glDisableVertexAttribArray(1);
+            glBindBuffer(GL_ARRAY_BUFFER, 0);
+            glBindVertexArray(0);
+            glUseProgram(0);
             return {};
         }
 
@@ -262,6 +393,11 @@ namespace {
                           Vector2D{size.x * scale, size.y * scale}};
         data.scale = scale;
         data.owner = window;
+        if (!window->wlSurface() || !window->wlSurface()->resource())
+            return;
+        data.windowTex = window->wlSurface()->resource()->m_current.texture;
+        if (!data.windowTex)
+            return;
 
         // Use the renderer helper: it respects the current (nested) pass, so the glass is inserted
         // right before this window, not at the top level of the frame.
