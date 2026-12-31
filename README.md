@@ -11,21 +11,27 @@ Requires a stable Rust toolchain (`rustup` / `cargo`).
 
 ```sh
 cargo build --release
-cargo test
+cargo test --release
 ```
 
 ## Run
 
 ```sh
-# one still frame -> frames/frame_0000.png
-cargo run --release
+cargo run --release                       # opens the glass window
+cargo run --release -- examples/hyprglass.conf --size 1280x720
+```
 
-# 3 seconds at 30 fps, custom config and size
-cargo run --release -- examples/hyprglass.conf --frames 90 --fps 30 --size 1280x720 --out frames
+Controls: drag with the mouse to move the glass, `Space` pauses the animation,
+`R` resets the position, `Esc` quits.
 
-# turn the frames into a video (requires ffmpeg)
+Export frames without a window:
+
+```sh
+cargo run --release -- --export frames --frames 90 --fps 30
 ffmpeg -framerate 30 -i frames/frame_%04d.png -pix_fmt yuv420p glass.mp4
 ```
+
+Linux needs a running X11 session (or XWayland) for the window.
 
 ## Config
 
@@ -34,8 +40,8 @@ See `examples/hyprglass.conf`. Supported syntax: `$var = value`, `section { }` b
 
 ## Status
 
-- Implemented: hyprlang subset parser, glass renderer, animation, PNG output.
-- Not yet implemented: a live native window (Wayland/X11 presentation) and interactive UI.
+- Native window (minifb) with the liquid-glass panel, drag, pause and reset.
+- Config from a hyprlang subset file; PNG frame export.
 
 ## AppImage
 
@@ -55,5 +61,4 @@ chmod +x dist/hyprglass-*.AppImage
 ./dist/hyprglass-*.AppImage examples/hyprglass.conf --frames 1
 ```
 
-Note: the AppImage currently wraps the command-line renderer. It becomes a windowed
-app once a native window is implemented.
+The AppImage opens the same glass window.

@@ -169,17 +169,22 @@ fn refract(
 }
 
 /// Renders one frame at time `t` (seconds) into packed RGB8 bytes.
-pub fn render(p: &GlassParams, w: usize, h: usize, t: f32) -> Vec<u8> {
+/// `offset` is a user-controlled shift of the panel centre, in pixels.
+pub fn render(p: &GlassParams, w: usize, h: usize, t: f32, offset: (f32, f32)) -> Vec<u8> {
     let wf = w as f32;
     let hf = h as f32;
     let phase = t * p.speed;
 
-    // Lissajous drift and slight size breathing.
-    let cx = wf * 0.5 + (phase * 0.7).sin() * wf * 0.18;
-    let cy = hf * 0.5 + (phase * 0.9).cos() * hf * 0.12;
+    // Slight size breathing.
     let breathe = 1.0 + 0.04 * (phase * 1.3).sin();
     let hw = (p.width * 0.5 * breathe).min(wf * 0.5 - 4.0).max(4.0);
     let hh = (p.height * 0.5 * breathe).min(hf * 0.5 - 4.0).max(4.0);
+
+    // Lissajous drift plus user offset, kept inside the window.
+    let cx = (wf * 0.5 + (phase * 0.7).sin() * wf * 0.18 + offset.0)
+        .clamp(hw, (wf - hw).max(hw));
+    let cy = (hf * 0.5 + (phase * 0.9).cos() * hf * 0.12 + offset.1)
+        .clamp(hh, (hf - hh).max(hh));
     let panel = Panel {
         cx,
         cy,

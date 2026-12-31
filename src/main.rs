@@ -1,37 +1,43 @@
-//! hyprglass — liquid-glass demo driven by a hyprlang config.
+//! hyprglass — liquid-glass demo app driven by a hyprlang config.
 //!
-//! Usage:
-//!   hyprglass [CONFIG] [--out DIR] [--frames N] [--fps F] [--size WxH]
+//! Default: opens a native window with the animated glass panel.
+//!   Drag mouse   move the glass
+//!   Space        pause / resume the animation
+//!   R            reset the position
+//!   Esc          quit
 //!
-//! Renders N frames of the animated glass panel to DIR/frame_NNNN.png.
-//! With the default `--frames 1` you get a single still image.
+//! Export mode renders PNG frames without a window:
+//!   hyprglass --export DIR [--frames N] [--fps F]
 
 mod config;
 mod glass;
 mod png;
 
+use minifb::{Key, MouseButton, MouseMode, Window, WindowOptions};
 use std::error::Error;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
 use std::{env, fs, process};
 
 const DEFAULT_CONFIG: &str = include_str!("../examples/hyprglass.conf");
 
 struct Args {
     config: Option<PathBuf>,
-    out: PathBuf,
+    export: Option<PathBuf>,
     frames: u32,
     fps: f32,
     size: Option<(usize, usize)>,
 }
 
 fn usage() -> &'static str {
-    "usage: hyprglass [CONFIG] [--out DIR] [--frames N] [--fps F] [--size WxH]"
+    "usage: hyprglass [CONFIG] [--size WxH] [--export DIR --frames N --fps F]\n\
+     without --export a window opens. Controls: drag = move, Space = pause, R = reset, Esc = quit"
 }
 
 fn parse_args() -> Result<Args, String> {
     let mut args = Args {
         config: None,
-        out: PathBuf::from("frames"),
+        export: None,
         frames: 1,
         fps: 30.0,
         size: None,
@@ -39,8 +45,8 @@ fn parse_args() -> Result<Args, String> {
     let mut it = env::args().skip(1);
     while let Some(arg) = it.next() {
         match arg.as_str() {
-            "--out" => {
-                args.out = PathBuf::from(it.next().ok_or("--out needs a directory")?);
+            "--export" => {
+                args.export = Some(PathBuf::from(it.next().ok_or("--export needs a directory")?));
             }
             "--frames" => {
                 let v = it.next().ok_or("--frames needs a number")?;
@@ -89,13 +95,83 @@ fn run() -> Result<(), Box<dyn Error>> {
         cfg.u32_or("window.height", 600) as usize,
     ));
 
-    fs::create_dir_all(&args.out)?;
-    for i in 0..args.frames {
-        let t = i as f32 / args.fps;
-        let rgb = glass::render(&params, w, h, t);
-        let path = args.out.join(format!("frame_{i:04}.png"));
+    match args.export {
+        Some(dir) => export_frames(&params, w, h, &dir, args.frames, args.fps),
+        None => run_window(&params, w, h),
+    }
+}
+
+fn export_frames(
+    params: &glass::GlassParams,
+    w: usize,
+    h: usize,
+    dir: &Path,
+    frames: u32,
+    fps: f32,
+) -> Result<(), Box<dyn Error>> {
+    fs::create_dir_all(dir)?;
+    for i in 0..frames {
+        let t = i as f32 / fps;
+        let rgb = glass::render(params, w, h, t, (0.0, 0.0));
+        let path = dir.join(format!("frame_{i:04}.png"));
         fs::write(&path, png::encode_rgb(w as u32, h as u32, &rgb))?;
         println!("wrote {}", path.display());
+    }
+    Ok(())
+}
+
+/// Converts packed RGB8 into minifb's 0RGB u32 pixels.
+fn pack_0rgb(rgb: &[u8], out: &mut [u32]) {
+    for (px, c) in out.iter_mut().zip(rgb.chunks_exact(3)) {
+        *px = ((c[0] as u32) << 16) | ((c[1] as u32) << 8) | (c[2] as u32);
+    }
+}
+
+fn run_window(params: &glass::GlassParams, w: usize, h: usize) -> Result<(), Box<dyn Error>> {
+    let mut window = Window::new("hyprglass", w, h, WindowOptions::default())
+        .map_err(|e| format!("cannot open window: {e:?}"))?;
+    window.set_target_fps(60);
+
+    let mut buffer = vec![0u32; w * h];
+    let mut offset = (0.0f32, 0.0f32);
+    let mut last_mouse: Option<(f32, f32)> = None;
+    let mut paused = false;
+    let mut space_was_down = false;
+    let mut t = 0.0f32;
+    let mut last_instant = Instant::now();
+
+    while window.is_open() && !window.is_key_down(Key::Escape) {
+        let now = Instant::now();
+        let dt = (now - last_instant).as_secs_f32().min(0.1);
+        last_instant = now;
+        if !paused {
+            t += dt;
+        }
+
+        let space_down = window.is_key_down(Key::Space);
+        if space_down && !space_was_down {
+            paused = !paused;
+        }
+        space_was_down = space_down;
+
+        if window.is_key_down(Key::R) {
+            offset = (0.0, 0.0);
+        }
+
+        let mouse = window.get_mouse_pos(MouseMode::Clamp);
+        if window.get_mouse_down(MouseButton::Left) {
+            if let (Some(m), Some(prev)) = (mouse, last_mouse) {
+                offset.0 += m.0 - prev.0;
+                offset.1 += m.1 - prev.1;
+            }
+        }
+        last_mouse = mouse;
+
+        let rgb = glass::render(params, w, h, t, offset);
+        pack_0rgb(&rgb, &mut buffer);
+        window
+            .update_with_buffer(&buffer, w, h)
+            .map_err(|e| format!("window update failed: {e:?}"))?;
     }
     Ok(())
 }

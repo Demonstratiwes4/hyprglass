@@ -2,10 +2,11 @@
 name = "hyprglass"
 version = "0.1.0"
 edition = "2021"
-description = "Liquid-glass demo renderer driven by a hyprlang configuration"
+description = "Liquid-glass demo app with a native window, driven by a hyprlang configuration"
 
-# Intentionally no external dependencies: the crate builds offline with plain `cargo build`.
 [dependencies]
+# Native window with a CPU framebuffer (X11 on Linux, Windows, macOS).
+minifb = "0.27"
 
 [profile.release]
 opt-level = 3

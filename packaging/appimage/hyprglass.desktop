@@ -5,6 +5,6 @@ GenericName=Liquid glass demo
 Comment=Liquid-glass demo renderer driven by a hyprlang config
 Exec=hyprglass %F
 Icon=hyprglass
-Terminal=true
+Terminal=false
 Categories=Graphics;Utility;
 Keywords=glass;hyprland;hyprlang;
