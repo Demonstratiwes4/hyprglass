@@ -39,6 +39,22 @@ jobs:
           "
           cp plugin/build/hyprglass.so "$RUNNER_TEMP/hyprglass.so"
 
+      - name: Virtual DRM device (vkms)
+        run: |
+          set +e
+          (sudo modprobe vkms 2>&1; echo "modprobe vkms exit=$?"; sudo modprobe vgem 2>&1; echo "modprobe vgem exit=$?") > "$RUNNER_TEMP/modprobe.txt"
+          ls -la /dev/dri >> "$RUNNER_TEMP/modprobe.txt" 2>&1
+          ls /lib/modules/"$(uname -r)"/kernel/drivers/gpu/drm/ 2>/dev/null | grep -i "vkms\|vgem" >> "$RUNNER_TEMP/modprobe.txt" 2>&1
+          lsmod | grep -i "vkms\|vgem" >> "$RUNNER_TEMP/modprobe.txt" 2>&1
+          sudo chmod 666 /dev/dri/* 2>/dev/null
+          python3 - "$RUNNER_TEMP/modprobe.txt" <<'PY'
+          import sys, urllib.parse
+          msg = open(sys.argv[1], errors="replace").read()[-3000:]
+          msg = msg.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          print("::notice title=drm-report::" + msg)
+          PY
+          exit 0
+
       - name: Start Hyprland headless
         run: |
           HL="$(cat hl.path)"
