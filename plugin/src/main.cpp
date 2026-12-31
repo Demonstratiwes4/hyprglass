@@ -135,8 +135,9 @@ namespace {
     class CGlassPassElement : public IPassElement {
       public:
         struct SData {
-            CBox  box;
-            float scale = 1.F;
+            CBox       box;
+            float      scale = 1.F;
+            PHLWINDOWREF owner;
         };
 
         explicit CGlassPassElement(const SData& data) : m_data(data) {
@@ -151,7 +152,16 @@ namespace {
             if (damage.empty())
                 return {};
 
-            const auto blurred = g_pHyprRenderer->blurMainFramebuffer(ctx, 1.F, damage);
+            // Same blur context Hyprland uses for window blur: pattern box, owner and rounded shape.
+            Render::SBlurContext blurCtx;
+            blurCtx.patternBox = m_data.box;
+            blurCtx.owner      = m_data.owner;
+            blurCtx.shape      = Render::SBlurShape{
+                .box           = m_data.box,
+                .radius        = GLASS_RADIUS * m_data.scale,
+                .roundingPower = 2.F,
+            };
+            const auto blurred = g_pHyprRenderer->blurMainFramebuffer(ctx, 1.F, damage, blurCtx);
             const auto tex     = blurred ? blurred->getTexture() : nullptr;
             if (tex && tex->ok()) {
                 const auto verts = buildLensMesh(m_data.box, tex->m_size, m_data.scale);
@@ -207,6 +217,7 @@ namespace {
         data.box   = CBox{Vector2D{(pos.x - ev.monitor->m_position.x) * scale, (pos.y - ev.monitor->m_position.y) * scale},
                           Vector2D{size.x * scale, size.y * scale}};
         data.scale = scale;
+        data.owner = window;
 
         // Use the renderer helper: it respects the current (nested) pass, so the glass is inserted
         // right before this window, not at the top level of the frame.
