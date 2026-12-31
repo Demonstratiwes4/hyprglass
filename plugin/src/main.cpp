@@ -39,7 +39,7 @@ namespace {
     // Rounded-rect outline of `box` shrunk by `inset` (device px). Always 4*SEG points, in the same
     // order for every inset, so rings can be stitched index to index.
     std::vector<Vector2D> roundedRing(const CBox& box, double inset, double radius) {
-        const double half = std::min(box.w, box.h) * 0.5 - inset;
+        const double half = std::min<double>(box.w, box.h) * 0.5 - inset;
         const double r    = std::clamp(radius - inset, 0.0, std::max(half, 0.0));
         const double x0 = box.x + inset, y0 = box.y + inset;
         const double x1 = box.x + box.w - inset, y1 = box.y + box.h - inset;
@@ -63,9 +63,9 @@ namespace {
     std::vector<SMeshRenderVertex> buildLensMesh(const CBox& box, const Vector2D& texSize, float scale) {
         const double w           = box.w;
         const double h           = box.h;
-        const double bevelPx     = std::min(BEVEL_DEVICE_PX * scale, 0.45 * std::min(w, h));
+        const double bevelPx     = std::min<double>(BEVEL_DEVICE_PX * scale, 0.45 * std::min(w, h));
         const double refractionPx = REFRACTION * bevelPx;
-        const double radius      = std::min(GLASS_RADIUS * scale, 0.5 * std::min(w, h));
+        const double radius      = std::min<double>(GLASS_RADIUS * scale, 0.5 * std::min(w, h));
         const double cx          = box.x + w * 0.5;
         const double cy          = box.y + h * 0.5;
 
