@@ -67,9 +67,16 @@ jobs:
           plugin = $RUNNER_TEMP/hyprglass.so
           EOF
           "$BIN" --version > "$RUNNER_TEMP/version.txt" 2>&1 || echo "version exit=$?" >> "$RUNNER_TEMP/version.txt"
+          MESA=""
+          for p in $(nix-store -qR "$HL"); do
+            if [ -e "$p/lib/gbm/dri_gbm.so" ] && [ -z "$MESA" ]; then MESA="$p"; fi
+          done
+          echo "MESA=[$MESA]" >> "$RUNNER_TEMP/bin.txt"
           echo "BIN=[$BIN]" > "$RUNNER_TEMP/bin.txt"
+          echo "MESA=[$MESA]" >> "$RUNNER_TEMP/bin.txt"
+          ls "$MESA/lib/dri" 2>/dev/null | head -30 >> "$RUNNER_TEMP/bin.txt" || true
           (
-            export HYPRLAND_HEADLESS_ONLY=1 WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman AQ_TRACE=1 LIBSEAT_BACKEND=noop XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR"
+            export HYPRLAND_HEADLESS_ONLY=1 WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman AQ_TRACE=1 LIBSEAT_BACKEND=noop GBM_BACKENDS_PATH="$MESA/lib/gbm" LIBGL_DRIVERS_PATH="$MESA/lib/dri" __EGL_VENDOR_LIBRARY_DIRS="$MESA/share/glvnd/egl_vendor.d" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR"
             "$BIN" -c "$RUNNER_TEMP/hypr.conf" > "$RUNNER_TEMP/hypr.out" 2>&1
             echo "EXIT=$?" >> "$RUNNER_TEMP/hypr.out"
           ) &
