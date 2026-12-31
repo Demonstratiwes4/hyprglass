@@ -63,3 +63,28 @@ chmod +x dist/hyprglass-*.AppImage
 ```
 
 The AppImage opens the same glass window.
+
+## Hyprland plugin (whole-window glass)
+
+`plugin/` and the root `Makefile` build `hyprglass.so`, a Hyprland plugin for v0.57.2.
+It draws a soft refraction of the blurred backdrop behind each window, so the glass shows
+through windows. The window content itself stays sharp.
+
+Install with hyprpm (the plugin is built from source against your installed Hyprland headers):
+
+```sh
+hyprpm add https://github.com/Demonstratiwes4/hyprglass
+hyprpm enable hyprglass
+hyprpm reload
+```
+
+Requirements:
+
+- Hyprland v0.57.2 (the plugin is tied to the exact version).
+- Blur enabled: `decoration:blur:enabled = true`, otherwise there is no backdrop to refract.
+- Windows must be translucent to show the glass. Set window opacity below 1 with a Hyprland
+  window rule (`opacity`) or `decoration:active_opacity` / `decoration:inactive_opacity`.
+  Opaque windows hide the glass completely.
+
+The plugin name is `hyprglass`. If another plugin with the same name is installed, unload it
+first, because hyprpm and `hyprctl plugin load` may pick the wrong one.
