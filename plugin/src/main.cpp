@@ -168,7 +168,7 @@ out vec2 vWin;
 void main() {
     gl_Position = vec4((uProj * vec3(aPos, 1.0)).xy, 0.0, 1.0);
     vSnap = aSnap;
-    vWin  = aPos;
+    vWin  = vec2(aPos.x, 1.0 - aPos.y); // window texture is sampled top-down
 }
 )";
 
