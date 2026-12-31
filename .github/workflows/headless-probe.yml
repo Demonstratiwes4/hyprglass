@@ -121,7 +121,7 @@ jobs:
           export XDG_RUNTIME_DIR="/tmp/hx"
           export HYPRLAND_INSTANCE_SIGNATURE="$(ls /tmp/hx/hypr 2>/dev/null | head -1)"
           HL="$(cat hl.path)"
-          OUT="$( ("$HL/bin/hyprctl" plugin list; echo "---version"; "$HL/bin/hyprctl" version; echo "---monitors"; "$HL/bin/hyprctl" monitors) 2>&1 | head -80 )"
+          OUT="$( ("$HL/bin/hyprctl" plugin list; echo "---version"; "$HL/bin/hyprctl" version; echo "---monitors"; "$HL/bin/hyprctl" monitors) 2>&1 | head -80 || true )"
           LOGP="$(find /tmp/hx -name hyprland.log 2>/dev/null | head -1 | xargs -r grep -i 'plugin\|hyprglass' | tail -30)"
           GLASS="$(tail -40 /tmp/hyprglass.log 2>&1)"
           python3 - "$OUT" "$LOGP" "$GLASS" <<'PY'
