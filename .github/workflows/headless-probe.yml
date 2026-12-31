@@ -79,26 +79,27 @@ jobs:
           find "$XDG_RUNTIME_DIR" -name 'hyprland.log' -exec cat {} + > "$RUNNER_TEMP/hyprlog.txt" 2>&1 || true
           cat "$HOME"/.cache/hyprland/hyprlandCrashReport*.txt > "$RUNNER_TEMP/crash.txt" 2>/dev/null || true
           python3 - "$RUNNER_TEMP" <<'PY'
-          import sys, os
-          d = sys.argv[1]
-          def rd(name, limit):
+          import os, re
+          d = os.environ.get("RUNNER_TEMP", "")
+          def rd(name):
               try:
-                  return open(os.path.join(d, name), errors="replace").read()[-limit:]
+                  return open(os.path.join(d, name), errors="replace").read()
               except Exception as e:
                   return "unreadable: %s" % e
-          parts = [
-              rd("bin.txt", 300),
-              "VERSION:\n" + rd("version.txt", 1500),
-              "PROCS:\n" + rd("procs.txt", 500),
-              "XDG:\n" + rd("xdg.txt", 500),
-              "HYPR.OUT tail:\n" + rd("hypr.out", 2000),
-              "HYPRLAND.LOG tail:\n" + rd("hyprlog.txt", 1500),
-              "CRASH tail:\n" + rd("crash.txt", 800),
-          ]
-          msg = "\n".join(parts)
-          msg = msg.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-          print("::notice title=start-report::" + msg)
-          PY
+          def emit(title, text, limit=3500):
+              text = text[-limit:]
+              msg = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print("::notice title=%s::%s" % (title, msg))
+          key = re.compile(r"plugin|hyprglass|ERR|WARN|CRIT|crash|terminate|what\(\)|EXIT|onitor|Virtual|Backend|backend|allocator|rendere|GL|EGL|started|Started|Failed|fail", re.I)
+          emit("start-version", rd("version.txt"), 800)
+          emit("start-procs", "BIN " + rd("bin.txt") + rd("procs.txt"), 600)
+          emit("start-xdg", rd("xdg.txt"), 600)
+          log = rd("hyprlog.txt") or ""
+          emit("hyprland-log-key", "\n".join(l for l in log.splitlines() if key.search(l)), 3500)
+          emit("hypr-out-key", "\n".join(l for l in rd("hypr.out").splitlines() if key.search(l)), 3500)
+          emit("hypr-out-tail", rd("hypr.out"), 1200)
+          emit("crash", rd("crash.txt"), 1500)
+PY
 
       - name: Check plugin is loaded
         run: |
