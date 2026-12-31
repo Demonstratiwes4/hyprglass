@@ -30,6 +30,8 @@
 
 namespace {
     constexpr float BEVEL_DEVICE_PX = 90.F; // width of the soft refractive edge, logical px at scale 1
+    constexpr float BLUR_DEVICE_PX  = 2.F;   // slight backdrop blur, logical px at scale 1
+    constexpr int   BLUR_TAPS       = 9;
     constexpr float GLASS_RADIUS    = 16.F;  // corner radius in logical px; keep equal to decoration:rounding
     constexpr float REFRACTION      = 0.35F; // displacement strength, multiplied by bevel width (soft, not strong)
 
@@ -222,33 +224,22 @@ namespace {
             if (!tex || !tex->ok())
                 return {};
 
-            // Single pass, no blur: the glass shows the backdrop as it is (sharp), only refracted.
-            if (m_data.ring) {
-                // DIAGNOSTIC: solid red ring, proves the new build is loaded and drawing.
-                const CBox& o = m_data.box;
-                const CBox& i = m_data.inner;
-                const CBox  rects[4] = {
-                    CBox{o.x, o.y, o.w, i.y - o.y},
-                    CBox{o.x, i.y + i.h, o.w, o.y + o.h - (i.y + i.h)},
-                    CBox{o.x, i.y, i.x - o.x, i.h},
-                    CBox{i.x + i.w, i.y, o.x + o.w - (i.x + i.w), i.h},
-                };
-                for (const auto& r : rects) {
-                    CRectPassElement::SRectData rd;
-                    rd.color = CHyprColor(1.0, 0.0, 0.0, 1.0);
-                    rd.box   = r;
-                    g_pHyprRenderer->draw(ctx, rd, damage);
-                }
-                return {};
+            // Slight blur of the backdrop only (window content is drawn over the glass, not blurred):
+            // average of 9 taps, a few px apart, through the lens mesh.
+            const double r = BLUR_DEVICE_PX * m_data.scale;
+            const Vector2D offsets[BLUR_TAPS] = {
+                {0.0, 0.0}, {r, 0.0}, {-r, 0.0}, {0.0, r}, {0.0, -r},
+                {r * 0.7, r * 0.7}, {-r * 0.7, r * 0.7}, {r * 0.7, -r * 0.7}, {-r * 0.7, -r * 0.7},
+            };
+            for (int i = 0; i < BLUR_TAPS; ++i) {
+                const auto verts = buildLensMesh(m_data.box, tex->m_size, m_data.scale, offsets[i]);
+                Render::GL::g_pHyprOpenGL->renderTextureMesh(ctx, tex, m_data.box, verts,
+                                                     Render::GL::CHyprOpenGLImpl::STextureRenderData{
+                                                         .damage        = &damage,
+                                                         .a             = 1.F / static_cast<float>(i + 1),
+                                                         .allowCustomUV = true,
+                                                     });
             }
-            const auto verts = m_data.ring ? buildRingMesh(m_data.box, m_data.inner, tex->m_size)
-                                           : buildLensMesh(m_data.box, tex->m_size, m_data.scale, Vector2D{0.0, 0.0});
-            Render::GL::g_pHyprOpenGL->renderTextureMesh(ctx, tex, m_data.box, verts,
-                                                 Render::GL::CHyprOpenGLImpl::STextureRenderData{
-                                                     .damage        = &damage,
-                                                     .a             = 1.F,
-                                                     .allowCustomUV = true,
-                                                 });
             return {};
         }
 
