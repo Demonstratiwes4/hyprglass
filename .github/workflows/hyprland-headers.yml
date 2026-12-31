@@ -4,6 +4,9 @@ name: Hyprland headers (v0.57.2)
 # The plugin is compiled against exactly these headers, so its ABI matches.
 on:
   workflow_dispatch:
+  push:
+    branches: [arena/7c26639d-hyprglass]
+    paths: ['.github/workflows/hyprland-headers.yml']
 
 permissions:
   contents: read
