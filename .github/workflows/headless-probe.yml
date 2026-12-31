@@ -69,7 +69,7 @@ jobs:
           "$BIN" --version > "$RUNNER_TEMP/version.txt" 2>&1 || echo "version exit=$?" >> "$RUNNER_TEMP/version.txt"
           echo "BIN=[$BIN]" > "$RUNNER_TEMP/bin.txt"
           (
-            export HYPRLAND_HEADLESS_ONLY=1 WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman AQ_TRACE=1 XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR"
+            export HYPRLAND_HEADLESS_ONLY=1 WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman AQ_TRACE=1 LIBSEAT_BACKEND=noop XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR"
             "$BIN" -c "$RUNNER_TEMP/hypr.conf" > "$RUNNER_TEMP/hypr.out" 2>&1
             echo "EXIT=$?" >> "$RUNNER_TEMP/hypr.out"
           ) &
