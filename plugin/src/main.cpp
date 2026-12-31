@@ -30,6 +30,8 @@
 
 namespace {
     constexpr float BEVEL_DEVICE_PX = 90.F; // width of the soft refractive edge, logical px at scale 1
+    constexpr float BLUR_DEVICE_PX  = 2.F;   // slight backdrop blur, logical px at scale 1
+    constexpr int   BLUR_TAPS       = 9;
     constexpr float GLASS_RADIUS    = 16.F;  // corner radius in logical px; keep equal to decoration:rounding
     constexpr float REFRACTION      = 0.35F; // displacement strength, multiplied by bevel width (soft, not strong)
 
@@ -136,32 +138,6 @@ namespace {
         return verts;
     }
 
-    // DIAGNOSTIC: glass only in the ring around the window (outer box minus inner box), plain sampling.
-    std::vector<SMeshRenderVertex> buildRingMesh(const CBox& outer, const CBox& inner, const Vector2D& texSize) {
-        const auto v = [&](double px, double py) -> SMeshRenderVertex {
-            return {
-                .x = sc<float>((px - outer.x) / outer.w),
-                .y = sc<float>((py - outer.y) / outer.h),
-                .u = sc<float>(px / texSize.x),
-                .v = sc<float>(py / texSize.y),
-            };
-        };
-        const double ox0 = outer.x, oy0 = outer.y, ox1 = outer.x + outer.w, oy1 = outer.y + outer.h;
-        const double ix0 = inner.x, iy0 = inner.y, ix1 = inner.x + inner.w, iy1 = inner.y + inner.h;
-        const double quads[4][8] = {
-            {ox0, oy0, ox1, oy0, ix1, iy0, ix0, iy0}, // top
-            {ix0, iy1, ix1, iy1, ox1, oy1, ox0, oy1}, // bottom
-            {ox0, oy0, ix0, iy0, ix0, iy1, ox0, oy1}, // left
-            {ix1, iy0, ox1, oy0, ox1, oy1, ix1, iy1}, // right
-        };
-        std::vector<SMeshRenderVertex> verts;
-        for (const auto& q : quads) {
-            const auto a = v(q[0], q[1]), b = v(q[2], q[3]), c = v(q[4], q[5]), d = v(q[6], q[7]);
-            verts.insert(verts.end(), {a, b, c, a, c, d});
-        }
-        return verts;
-    }
-
     // Snapshot of the frame taken right before a glass pass; the glass samples this copy so it never
     // reads the framebuffer it is drawing into.
     SP<Render::IFramebuffer> g_snapshotFB;
@@ -184,8 +160,6 @@ namespace {
             CBox       box;
             float      scale = 1.F;
             PHLWINDOWREF owner;
-            CBox       inner;       // DIAGNOSTIC: window box, excluded from the glass ring
-            bool       ring = false; // DIAGNOSTIC: draw ring instead of lens
         };
 
         explicit CGlassPassElement(const SData& data) : m_data(data) {
@@ -222,33 +196,22 @@ namespace {
             if (!tex || !tex->ok())
                 return {};
 
-            // Single pass, no blur: the glass shows the backdrop as it is (sharp), only refracted.
-            if (m_data.ring) {
-                // DIAGNOSTIC: solid red ring, proves the new build is loaded and drawing.
-                const CBox& o = m_data.box;
-                const CBox& i = m_data.inner;
-                const CBox  rects[4] = {
-                    CBox{o.x, o.y, o.w, i.y - o.y},
-                    CBox{o.x, i.y + i.h, o.w, o.y + o.h - (i.y + i.h)},
-                    CBox{o.x, i.y, i.x - o.x, i.h},
-                    CBox{i.x + i.w, i.y, o.x + o.w - (i.x + i.w), i.h},
-                };
-                for (const auto& r : rects) {
-                    CRectPassElement::SRectData rd;
-                    rd.color = CHyprColor(1.0, 0.0, 0.0, 1.0);
-                    rd.box   = r;
-                    g_pHyprRenderer->draw(ctx, rd, damage);
-                }
-                return {};
+            // Slight blur of the backdrop only (window content is drawn over the glass, not blurred):
+            // average of 9 taps, a few px apart, through the lens mesh.
+            const double r = BLUR_DEVICE_PX * m_data.scale;
+            const Vector2D offsets[BLUR_TAPS] = {
+                {0.0, 0.0}, {r, 0.0}, {-r, 0.0}, {0.0, r}, {0.0, -r},
+                {r * 0.7, r * 0.7}, {-r * 0.7, r * 0.7}, {r * 0.7, -r * 0.7}, {-r * 0.7, -r * 0.7},
+            };
+            for (int i = 0; i < BLUR_TAPS; ++i) {
+                const auto verts = buildLensMesh(m_data.box, tex->m_size, m_data.scale, offsets[i]);
+                Render::GL::g_pHyprOpenGL->renderTextureMesh(ctx, tex, m_data.box, verts,
+                                                     Render::GL::CHyprOpenGLImpl::STextureRenderData{
+                                                         .damage        = &damage,
+                                                         .a             = 1.F / static_cast<float>(i + 1),
+                                                         .allowCustomUV = true,
+                                                     });
             }
-            const auto verts = m_data.ring ? buildRingMesh(m_data.box, m_data.inner, tex->m_size)
-                                           : buildLensMesh(m_data.box, tex->m_size, m_data.scale, Vector2D{0.0, 0.0});
-            Render::GL::g_pHyprOpenGL->renderTextureMesh(ctx, tex, m_data.box, verts,
-                                                 Render::GL::CHyprOpenGLImpl::STextureRenderData{
-                                                     .damage        = &damage,
-                                                     .a             = 1.F,
-                                                     .allowCustomUV = true,
-                                                 });
             return {};
         }
 
@@ -299,13 +262,6 @@ namespace {
                           Vector2D{size.x * scale, size.y * scale}};
         data.scale = scale;
         data.owner = window;
-
-        // DIAGNOSTIC: glass ring only, 40 logical px around the window, window interior untouched.
-        constexpr double DIAG_RING_PX = 40.0;
-        data.inner = data.box;
-        data.ring  = true;
-        data.box   = CBox{data.box.x - DIAG_RING_PX * scale, data.box.y - DIAG_RING_PX * scale,
-                          data.box.w + 2.0 * DIAG_RING_PX * scale, data.box.h + 2.0 * DIAG_RING_PX * scale};
 
         // Use the renderer helper: it respects the current (nested) pass, so the glass is inserted
         // right before this window, not at the top level of the frame.
