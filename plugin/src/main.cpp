@@ -27,6 +27,7 @@ namespace {
     constexpr int   LENS_GRID       = 24;   // vertices per edge
     constexpr float BEVEL_DEVICE_PX = 36.F; // width of the refractive rim, logical px at scale 1
     constexpr float REFRACTION      = 0.9F; // displacement strength, multiplied by bevel width
+    constexpr float RIM_ALPHA       = 0.85F; // opacity of the refractive rim only
 
     HANDLE                           g_handle = nullptr;
     std::vector<CHyprSignalListener> g_listeners;
@@ -39,13 +40,19 @@ namespace {
         const double cx           = box.x + box.w * 0.5;
         const double cy           = box.y + box.h * 0.5;
 
+        const auto   edgeT = [&](int i, int j) -> double {
+            const double px   = box.x + box.w * (sc<double>(i) / LENS_GRID);
+            const double py   = box.y + box.h * (sc<double>(j) / LENS_GRID);
+            const double edge = std::min({px - box.x, box.x + box.w - px, py - box.y, box.y + box.h - py});
+            return std::clamp(1.0 - edge / bevelPx, 0.0, 1.0);
+        };
+
         const auto   vertexAt = [&](int i, int j) -> SMeshRenderVertex {
             const double U    = sc<double>(i) / LENS_GRID;
             const double V    = sc<double>(j) / LENS_GRID;
             const double px   = box.x + box.w * U;
             const double py   = box.y + box.h * V;
-            const double edge = std::min({px - box.x, box.x + box.w - px, py - box.y, box.y + box.h - py});
-            const double t    = std::clamp(1.0 - edge / bevelPx, 0.0, 1.0);
+            const double t    = edgeT(i, j);
 
             const double dx   = cx - px;
             const double dy   = cy - py;
@@ -66,6 +73,9 @@ namespace {
         verts.reserve(sc<size_t>(LENS_GRID) * LENS_GRID * 6);
         for (int j = 0; j < LENS_GRID; ++j) {
             for (int i = 0; i < LENS_GRID; ++i) {
+                // Skip cells whose corners are all in the interior (t == 0): drawing there hides the window.
+                if (edgeT(i, j) == 0.0 && edgeT(i + 1, j) == 0.0 && edgeT(i, j + 1) == 0.0 && edgeT(i + 1, j + 1) == 0.0)
+                    continue;
                 verts.emplace_back(vertexAt(i, j));
                 verts.emplace_back(vertexAt(i, j + 1));
                 verts.emplace_back(vertexAt(i + 1, j));
@@ -82,7 +92,6 @@ namespace {
         struct SData {
             CBox  box;
             float scale = 1.F;
-            float tintA = 0.10F;
         };
 
         explicit CGlassPassElement(const SData& data) : m_data(data) {
@@ -104,17 +113,12 @@ namespace {
                 Render::GL::g_pHyprOpenGL->renderTextureMesh(ctx, tex, m_data.box, verts,
                                                      Render::GL::CHyprOpenGLImpl::STextureRenderData{
                                                          .damage        = &damage,
-                                                         .a             = 1.F,
+                                                         .a             = RIM_ALPHA,
                                                          .allowCustomUV = true,
                                                      });
             }
 
-            CRectPassElement::SRectData tint;
-            tint.box   = m_data.box;
-            tint.color = CHyprColor(1.0, 1.0, 1.0, m_data.tintA);
-            std::vector<UP<IPassElement>> out;
-            out.emplace_back(makeUnique<CRectPassElement>(tint));
-            return out;
+            return {};
         }
 
         bool needsLiveBlur(Render::CRenderContext& ctx) override {
