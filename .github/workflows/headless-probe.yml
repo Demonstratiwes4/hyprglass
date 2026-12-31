@@ -1,0 +1,67 @@
+name: Headless Hyprland probe
+
+# Probe: can Hyprland v0.57.2 run without a display on the runner, and does it load hyprglass.so?
+on:
+  push:
+    branches: [arena/7c26639d-hyprglass]
+    paths: ['plugin/**', '.github/workflows/headless-probe.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v31
+        with:
+          nix_path: nixpkgs=channel:nixos-unstable
+          extra_nix_config: |
+            accept-flake-config = true
+
+      - name: Build Hyprland v0.57.2
+        run: |
+          nix build "github:hyprwm/Hyprland/v0.57.2#hyprland" --print-out-paths --no-link > hl.path
+          cat hl.path
+
+      - name: Build plugin
+        run: |
+          DEV="$(nix build "github:hyprwm/Hyprland/v0.57.2#hyprland.dev" --print-out-paths --no-link)"
+          nix develop "github:hyprwm/Hyprland/v0.57.2" --command bash -c "
+            export PKG_CONFIG_PATH=$DEV/share/pkgconfig:\$PKG_CONFIG_PATH
+            cd plugin && cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j2
+          "
+          cp plugin/build/hyprglass.so "$RUNNER_TEMP/hyprglass.so"
+
+      - name: Start Hyprland headless
+        run: |
+          HL="$(cat hl.path)"
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg"
+          mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
+          cat > "$RUNNER_TEMP/hypr.conf" <<EOF
+          monitor = HEADLESS-1, 1920x1080@60, 0x0, 1
+          plugin = $RUNNER_TEMP/hyprglass.so
+          EOF
+          env HYPRLAND_HEADLESS_ONLY=1 WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman \
+            "$HL/bin/Hyprland" -c "$RUNNER_TEMP/hypr.conf" > "$RUNNER_TEMP/hypr.out" 2>&1 &
+          sleep 15
+          tail -40 "$RUNNER_TEMP/hypr.out" || true
+          ls "$XDG_RUNTIME_DIR" || true
+
+      - name: Check plugin is loaded
+        run: |
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg"
+          HL="$(cat hl.path)"
+          "$HL/bin/hyprctl" plugin list || true
+          "$HL/bin/hyprctl" version || true
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: headless-probe-logs
+          path: ${{ runner.temp }}/hypr.out
+          if-no-files-found: ignore
