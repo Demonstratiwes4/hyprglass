@@ -1,10 +1,10 @@
 // hyprglass: liquid-glass windows for Hyprland (v0.57.2 ABI).
 //
-// After each window is drawn, a custom pass element is added over it:
+// Before each window is drawn, a glass pass element is added behind it (windows stay sharp on top):
 //   1. the blurred backdrop under the window is captured (Hyprland's blur pipeline);
 //   2. that backdrop is drawn through a lens mesh: UVs are pulled toward the centre
 //      near the bevelled edge, which bends the background like a glass rim;
-//   3. a light tint is drawn on top.
+//   3. the window is then drawn over it; window transparency (opacity < 1) lets the glass show through.
 // Not done yet: per-pixel specular rim, chromatic dispersion, rounded corner clipping.
 
 #include <hyprland/src/plugins/PluginAPI.hpp>
@@ -25,9 +25,9 @@
 
 namespace {
     constexpr int   LENS_GRID       = 24;   // vertices per edge
-    constexpr float BEVEL_DEVICE_PX = 36.F; // width of the refractive rim, logical px at scale 1
-    constexpr float REFRACTION      = 0.9F; // displacement strength, multiplied by bevel width
-    constexpr float RIM_ALPHA       = 0.85F; // opacity of the refractive rim only
+    constexpr float BEVEL_DEVICE_PX = 90.F; // width of the soft refractive edge, logical px at scale 1
+    constexpr float REFRACTION      = 0.35F; // displacement strength, multiplied by bevel width (soft, not strong)
+    constexpr float GLASS_ALPHA     = 1.F;   // glass sits behind the window; the window itself stays sharp
 
     HANDLE                           g_handle = nullptr;
     std::vector<CHyprSignalListener> g_listeners;
@@ -44,7 +44,8 @@ namespace {
             const double px   = box.x + box.w * (sc<double>(i) / LENS_GRID);
             const double py   = box.y + box.h * (sc<double>(j) / LENS_GRID);
             const double edge = std::min({px - box.x, box.x + box.w - px, py - box.y, box.y + box.h - py});
-            return std::clamp(1.0 - edge / bevelPx, 0.0, 1.0);
+            const double s = std::clamp(1.0 - edge / bevelPx, 0.0, 1.0);
+            return s * s * (3.0 - 2.0 * s); // smoothstep: gentle falloff, no hard seam
         };
 
         const auto   vertexAt = [&](int i, int j) -> SMeshRenderVertex {
@@ -73,9 +74,6 @@ namespace {
         verts.reserve(sc<size_t>(LENS_GRID) * LENS_GRID * 6);
         for (int j = 0; j < LENS_GRID; ++j) {
             for (int i = 0; i < LENS_GRID; ++i) {
-                // Skip cells whose corners are all in the interior (t == 0): drawing there hides the window.
-                if (edgeT(i, j) == 0.0 && edgeT(i + 1, j) == 0.0 && edgeT(i, j + 1) == 0.0 && edgeT(i + 1, j + 1) == 0.0)
-                    continue;
                 verts.emplace_back(vertexAt(i, j));
                 verts.emplace_back(vertexAt(i, j + 1));
                 verts.emplace_back(vertexAt(i + 1, j));
@@ -113,7 +111,7 @@ namespace {
                 Render::GL::g_pHyprOpenGL->renderTextureMesh(ctx, tex, m_data.box, verts,
                                                      Render::GL::CHyprOpenGLImpl::STextureRenderData{
                                                          .damage        = &damage,
-                                                         .a             = RIM_ALPHA,
+                                                         .a             = GLASS_ALPHA,
                                                          .allowCustomUV = true,
                                                      });
             }
@@ -146,7 +144,7 @@ namespace {
     };
 
     void onRenderStage(Event::SRenderStageEvent ev) {
-        if (ev.stage != RENDER_POST_WINDOW || !ev.context || !ev.monitor)
+        if (ev.stage != RENDER_PRE_WINDOW || !ev.context || !ev.monitor)
             return;
 
         auto& ctx    = ev.context->get();
