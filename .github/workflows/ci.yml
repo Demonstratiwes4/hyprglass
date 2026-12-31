@@ -6,13 +6,25 @@ on:
 
 permissions:
   contents: read
+  checks: write
 
 jobs:
   build-and-test:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
+
       - name: Build
-        run: cargo build --release
+        run: |
+          set +e
+          cargo build --release --message-format=short > build.log 2>&1
+          rc=$?
+          cat build.log
+          # Turn compiler diagnostics into annotations, readable via the API even when job logs are not.
+          grep -E '^[^ ]+:[0-9]+:[0-9]+: (error|warning)' build.log \
+            | sed -E 's/^([^:]+):([0-9]+):([0-9]+): (error|warning)[^:]*: (.*)$/::\4 file=\1,line=\2,col=\3::\5/' || true
+          grep -E '^error' build.log | sed 's/^/::error::/' || true
+          exit $rc
+
       - name: Test
         run: cargo test --release
