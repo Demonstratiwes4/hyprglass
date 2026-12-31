@@ -1,3 +1,5 @@
 /target
 /frames
 .venv/
+/dist
+/packaging/build

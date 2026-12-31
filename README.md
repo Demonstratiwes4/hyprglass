@@ -36,3 +36,24 @@ See `examples/hyprglass.conf`. Supported syntax: `$var = value`, `section { }` b
 
 - Implemented: hyprlang subset parser, glass renderer, animation, PNG output.
 - Not yet implemented: a live native window (Wayland/X11 presentation) and interactive UI.
+
+## AppImage
+
+`packaging/build-appimage.sh` builds a single-file Linux AppImage
+(`dist/hyprglass-<version>-x86_64.AppImage`) from the release binary.
+
+```sh
+packaging/build-appimage.sh          # cargo build --release, then package
+SKIP_CARGO=1 packaging/build-appimage.sh   # reuse an existing release binary
+```
+
+The script downloads `appimagetool` from the AppImage GitHub releases on first run
+(or use `APPIMAGETOOL=/path/to/appimagetool`). Run the result with:
+
+```sh
+chmod +x dist/hyprglass-*.AppImage
+./dist/hyprglass-*.AppImage examples/hyprglass.conf --frames 1
+```
+
+Note: the AppImage currently wraps the command-line renderer. It becomes a windowed
+app once a native window is implemented.
