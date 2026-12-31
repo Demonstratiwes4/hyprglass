@@ -316,6 +316,21 @@ void main() {
             glBlitFramebuffer(0, 0, W, H, 0, 0, W, H, GL_COLOR_BUFFER_BIT, GL_NEAREST);
             src->bind();
 
+            // Diagnostics: how often the pass draws, and what the snapshot holds near the left rim.
+            static int draws = 0;
+            ++draws;
+            if (draws == 1 || draws == 10 || draws == 100) {
+                Render::GL::g_pHyprOpenGL->bindFramebuffer(GL_READ_FRAMEBUFFER, dstGL->getFBID());
+                const int sx = sc<int>(m_data.box.x + 12.0);
+                const int sy = sc<int>(H - (m_data.box.y + m_data.box.h * 0.5));
+                unsigned char px[4] = {0, 0, 0, 0};
+                glReadPixels(sx, sy, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
+                src->bind();
+                diag("glass draws=" + std::to_string(draws) + " snapshot sample=" + std::to_string(px[0]) + "," + std::to_string(px[1]) + "," + std::to_string(px[2]) +
+                     "," + std::to_string(px[3]) + " box=" + std::to_string(sc<int>(m_data.box.x)) + "," + std::to_string(sc<int>(m_data.box.y)) + " " +
+                     std::to_string(sc<int>(m_data.box.w)) + "x" + std::to_string(sc<int>(m_data.box.h)) + " fb=" + std::to_string(W) + "x" + std::to_string(H));
+            }
+
             const auto tex = g_snapshotFB->getTexture();
             if (!tex || !tex->ok())
                 return {};
