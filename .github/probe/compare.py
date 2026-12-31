@@ -62,41 +62,48 @@ W, H = on.size
 note("pixel-geometry", "image=%dx%d window=(%d,%d %dx%d)" % (W, H, x, y, w, h))
 
 _, mask = diff_mask(on, off)
+px_off = off.load()
 
-inner = []
-ring = []
-far = []
+# Window interior, split into: bright text (white on black in the reference run), the bevel band
+# near the window edge, and the calm interior. Outside the window: sanity ring.
+text, edge, calm, outside = [], [], [], []
 for py in range(0, H, 2):
     for px in range(0, W, 2):
         inside = x <= px < x + w and y <= py < y + h
         if inside:
             if x + 6 <= px < x + w - 6 and y + 6 <= py < y + h - 6:
-                inner.append((px, py))
-            continue
-        dx = max(x - px, 0, px - (x + w - 1))
-        dy = max(y - py, 0, py - (y + h - 1))
-        dist = max(dx, dy)
-        if 1 <= dist <= 48:
-            ring.append((px, py))
-        elif dist > 150:
-            far.append((px, py))
+                r, g, b = px_off[px, py]
+                if min(r, g, b) > 200:
+                    text.append((px, py))
+                    continue
+            dist = min(px - x, x + w - 1 - px, py - y, y + h - 1 - py)
+            if dist <= 90:
+                edge.append((px, py))
+            elif dist >= 120:
+                calm.append((px, py))
+        else:
+            dx = max(x - px, 0, px - (x + w - 1))
+            dy = max(y - py, 0, py - (y + h - 1))
+            if 1 <= max(dx, dy) <= 48:
+                outside.append((px, py))
 
-f_inner, n_inner = frac(mask, inner)
-f_ring, n_ring = frac(mask, ring)
-f_far, n_far = frac(mask, far)
+f_text, n_text = frac(mask, text)
+f_edge, n_edge = frac(mask, edge)
+f_calm, n_calm = frac(mask, calm)
+f_out, n_out = frac(mask, outside)
 
 note(
     "pixel-metrics",
-    "inner(text) changed=%.3f%% (n=%d) | ring(1-48px) changed=%.2f%% (n=%d) | far(>150px) changed=%.3f%% (n=%d)"
-    % (f_inner * 100, n_inner, f_ring * 100, n_ring, f_far * 100, n_far),
+    "text(white px) changed=%.2f%% (n=%d) | edge band(0-90px in) changed=%.1f%% (n=%d) | interior changed=%.2f%% (n=%d) | outside ring changed=%.2f%% (n=%d)"
+    % (f_text * 100, n_text, f_edge * 100, n_edge, f_calm * 100, n_calm, f_out * 100, n_out),
 )
 
-text_clean = f_inner < 0.01
-refracts = f_ring > 0.02
-far_clean = f_far < 0.01
+text_clean = n_text > 0 and f_text < 0.01
+refracts = f_edge > 0.05
+outside_clean = f_out < 0.01
 
-verdict = "PASS" if (text_clean and refracts and far_clean) else "FAIL"
+verdict = "PASS" if (text_clean and refracts and outside_clean) else "FAIL"
 note(
     "pixel-verdict",
-    "%s: text_clean=%s refracts_background=%s far_untouched=%s" % (verdict, text_clean, refracts, far_clean),
+    "%s: text_clean=%s refracts_backdrop_at_edges=%s outside_untouched=%s" % (verdict, text_clean, refracts, outside_clean),
 )
