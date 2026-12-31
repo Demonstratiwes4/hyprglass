@@ -1,23 +1,30 @@
 //! hyprglass — liquid-glass demo app driven by a hyprlang config.
 //!
-//! Default: opens a native window with the animated glass panel.
+//! Default: opens a native window; the glass is drawn on the GPU (wgpu).
 //!   Drag mouse   move the glass
 //!   Space        pause / resume the animation
 //!   R            reset the position
 //!   Esc          quit
 //!
-//! Export mode renders PNG frames without a window:
+//! Export mode renders PNG frames on the CPU, without a window:
 //!   hyprglass --export DIR [--frames N] [--fps F]
 
 mod config;
 mod glass;
+mod gpu;
 mod png;
 
-use minifb::{Key, MouseButton, MouseMode, Window, WindowOptions};
 use std::error::Error;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Instant;
 use std::{env, fs, process};
+
+use winit::dpi::PhysicalSize;
+use winit::event::{ElementState, Event, KeyEvent, MouseButton, WindowEvent};
+use winit::event_loop::{ControlFlow, EventLoop};
+use winit::keyboard::{KeyCode, PhysicalKey};
+use winit::window::WindowBuilder;
 
 const DEFAULT_CONFIG: &str = include_str!("../examples/hyprglass.conf");
 
@@ -97,7 +104,7 @@ fn run() -> Result<(), Box<dyn Error>> {
 
     match args.export {
         Some(dir) => export_frames(&params, w, h, &dir, args.frames, args.fps),
-        None => run_window(&params, w, h),
+        None => run_window(params, w, h),
     }
 }
 
@@ -120,59 +127,84 @@ fn export_frames(
     Ok(())
 }
 
-/// Converts packed RGB8 into minifb's 0RGB u32 pixels.
-fn pack_0rgb(rgb: &[u8], out: &mut [u32]) {
-    for (px, c) in out.iter_mut().zip(rgb.chunks_exact(3)) {
-        *px = ((c[0] as u32) << 16) | ((c[1] as u32) << 8) | (c[2] as u32);
-    }
-}
+fn run_window(params: glass::GlassParams, w: usize, h: usize) -> Result<(), Box<dyn Error>> {
+    let event_loop = EventLoop::new()?;
+    let window = Arc::new(
+        WindowBuilder::new()
+            .with_title("hyprglass")
+            .with_inner_size(PhysicalSize::new(w as u32, h as u32))
+            .build(&event_loop)?,
+    );
+    let mut gpu = gpu::Gpu::new(window.clone())?;
 
-fn run_window(params: &glass::GlassParams, w: usize, h: usize) -> Result<(), Box<dyn Error>> {
-    let mut window = Window::new("hyprglass", w, h, WindowOptions::default())
-        .map_err(|e| format!("cannot open window: {e:?}"))?;
-    window.set_target_fps(60);
-
-    let mut buffer = vec![0u32; w * h];
+    let mut size = (w, h);
     let mut offset = (0.0f32, 0.0f32);
-    let mut last_mouse: Option<(f32, f32)> = None;
     let mut paused = false;
-    let mut space_was_down = false;
     let mut t = 0.0f32;
-    let mut last_instant = Instant::now();
+    let mut last = Instant::now();
+    let mut dragging = false;
+    let mut cursor = (0.0f32, 0.0f32);
 
-    while window.is_open() && !window.is_key_down(Key::Escape) {
-        let now = Instant::now();
-        let dt = (now - last_instant).as_secs_f32().min(0.1);
-        last_instant = now;
-        if !paused {
-            t += dt;
+    event_loop.run(move |event, elwt| {
+        elwt.set_control_flow(ControlFlow::Poll);
+        match event {
+            Event::WindowEvent { event, .. } => match event {
+                WindowEvent::CloseRequested => elwt.exit(),
+                WindowEvent::Resized(new) => {
+                    size = (new.width.max(1) as usize, new.height.max(1) as usize);
+                    gpu.resize(new.width, new.height);
+                }
+                WindowEvent::KeyboardInput {
+                    event:
+                        KeyEvent {
+                            physical_key: PhysicalKey::Code(code),
+                            state: ElementState::Pressed,
+                            repeat: false,
+                            ..
+                        },
+                    ..
+                } => match code {
+                    KeyCode::Escape => elwt.exit(),
+                    KeyCode::Space => paused = !paused,
+                    KeyCode::KeyR => offset = (0.0, 0.0),
+                    _ => {}
+                },
+                WindowEvent::MouseInput {
+                    state,
+                    button: MouseButton::Left,
+                    ..
+                } => dragging = state == ElementState::Pressed,
+                WindowEvent::CursorMoved { position, .. } => {
+                    let now = (position.x as f32, position.y as f32);
+                    if dragging {
+                        offset.0 += now.0 - cursor.0;
+                        offset.1 += now.1 - cursor.1;
+                    }
+                    cursor = now;
+                }
+                WindowEvent::RedrawRequested => {
+                    let instant = Instant::now();
+                    if !paused {
+                        t += (instant - last).as_secs_f32().min(0.1);
+                    }
+                    last = instant;
+
+                    let scene = glass::scene(&params, size.0, size.1, t, offset);
+                    match gpu.render(&scene) {
+                        Ok(()) => {}
+                        Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
+                            gpu.resize(size.0 as u32, size.1 as u32);
+                        }
+                        Err(wgpu::SurfaceError::OutOfMemory) => elwt.exit(),
+                        Err(e) => eprintln!("frame skipped: {e:?}"),
+                    }
+                }
+                _ => {}
+            },
+            Event::AboutToWait => window.request_redraw(),
+            _ => {}
         }
-
-        let space_down = window.is_key_down(Key::Space);
-        if space_down && !space_was_down {
-            paused = !paused;
-        }
-        space_was_down = space_down;
-
-        if window.is_key_down(Key::R) {
-            offset = (0.0, 0.0);
-        }
-
-        let mouse = window.get_mouse_pos(MouseMode::Clamp);
-        if window.get_mouse_down(MouseButton::Left) {
-            if let (Some(m), Some(prev)) = (mouse, last_mouse) {
-                offset.0 += m.0 - prev.0;
-                offset.1 += m.1 - prev.1;
-            }
-        }
-        last_mouse = mouse;
-
-        let rgb = glass::render(params, w, h, t, offset);
-        pack_0rgb(&rgb, &mut buffer);
-        window
-            .update_with_buffer(&buffer, w, h)
-            .map_err(|e| format!("window update failed: {e:?}"))?;
-    }
+    })?;
     Ok(())
 }
 

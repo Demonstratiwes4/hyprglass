@@ -1,10 +1,13 @@
-//! Liquid-glass panel renderer (software, no dependencies).
+//! Liquid-glass model shared by the GPU window renderer and the CPU export renderer.
+//!
+//! `scene()` computes per-frame geometry and parameters. The GPU shader
+//! (`glass.wgsl`) evaluates the pixels from them. `render()` is a CPU reference
+//! of the same math, used for PNG export.
 //!
 //! The panel is a rounded rectangle treated as a lens. Near its bevelled edge the
 //! surface bends light strongly, so the background is sampled from displaced
 //! positions (refraction), with a small blur and per-channel offsets (dispersion).
 //! A specular rim is lit from the top-left, and the glass tint is blended on top.
-//! The panel drifts and breathes over time, so the glass appears to flow.
 
 use crate::config::Config;
 
@@ -50,6 +53,54 @@ impl GlassParams {
             rim_strength: cfg.f32_or("glass.rim_strength", 0.9),
             speed: cfg.f32_or("glass.speed", 0.8),
         }
+    }
+}
+
+/// Per-frame inputs for the shader. Each field is a vec4 on the GPU side.
+#[derive(Clone, Copy, Debug)]
+pub struct Scene {
+    /// width, height, time, unused
+    pub screen: [f32; 4],
+    /// centre x, centre y, half width, half height
+    pub panel: [f32; 4],
+    /// corner radius, bevel width, refraction displacement, dispersion
+    pub shape: [f32; 4],
+    /// blur radius, rim strength, unused, unused
+    pub optics: [f32; 4],
+    pub tint: [f32; 4],
+    pub rim: [f32; 4],
+}
+
+/// Geometry and animation for one frame. `offset` is a user shift of the panel centre, in pixels.
+pub fn scene(p: &GlassParams, w: usize, h: usize, t: f32, offset: (f32, f32)) -> Scene {
+    let wf = w as f32;
+    let hf = h as f32;
+    let phase = t * p.speed;
+
+    // Slight size breathing.
+    let breathe = 1.0 + 0.04 * (phase * 1.3).sin();
+    let hw = (p.width * 0.5 * breathe).min(wf * 0.5 - 4.0).max(4.0);
+    let hh = (p.height * 0.5 * breathe).min(hf * 0.5 - 4.0).max(4.0);
+
+    // Lissajous drift plus user offset, kept inside the window.
+    let cx = (wf * 0.5 + (phase * 0.7).sin() * wf * 0.18 + offset.0).clamp(hw, (wf - hw).max(hw));
+    let cy = (hf * 0.5 + (phase * 0.9).cos() * hf * 0.12 + offset.1).clamp(hh, (hf - hh).max(hh));
+
+    // "Flow": refraction strength pulses over time.
+    let flow = 1.0 + 0.25 * (phase * 2.0).sin();
+
+    Scene {
+        screen: [wf, hf, t, 0.0],
+        panel: [cx, cy, hw, hh],
+        shape: [
+            p.corner_radius.min(hw.min(hh)),
+            p.bevel,
+            p.refraction * p.bevel * flow,
+            p.dispersion,
+        ],
+        optics: [p.blur, p.rim_strength, 0.0, 0.0],
+        tint: p.tint,
+        rim: p.rim,
     }
 }
 
@@ -168,34 +219,19 @@ fn refract(
     out
 }
 
-/// Renders one frame at time `t` (seconds) into packed RGB8 bytes.
-/// `offset` is a user-controlled shift of the panel centre, in pixels.
+/// CPU reference renderer: packed RGB8 for one frame. Used for PNG export.
 pub fn render(p: &GlassParams, w: usize, h: usize, t: f32, offset: (f32, f32)) -> Vec<u8> {
-    let wf = w as f32;
-    let hf = h as f32;
-    let phase = t * p.speed;
-
-    // Slight size breathing.
-    let breathe = 1.0 + 0.04 * (phase * 1.3).sin();
-    let hw = (p.width * 0.5 * breathe).min(wf * 0.5 - 4.0).max(4.0);
-    let hh = (p.height * 0.5 * breathe).min(hf * 0.5 - 4.0).max(4.0);
-
-    // Lissajous drift plus user offset, kept inside the window.
-    let cx = (wf * 0.5 + (phase * 0.7).sin() * wf * 0.18 + offset.0)
-        .clamp(hw, (wf - hw).max(hw));
-    let cy = (hf * 0.5 + (phase * 0.9).cos() * hf * 0.12 + offset.1)
-        .clamp(hh, (hf - hh).max(hh));
+    let s = scene(p, w, h, t, offset);
+    let wf = s.screen[0];
+    let hf = s.screen[1];
     let panel = Panel {
-        cx,
-        cy,
-        hw,
-        hh,
-        r: p.corner_radius.min(hw.min(hh)),
+        cx: s.panel[0],
+        cy: s.panel[1],
+        hw: s.panel[2],
+        hh: s.panel[3],
+        r: s.shape[0],
     };
-
-    // "Flow": refraction strength pulses over time.
-    let flow = 1.0 + 0.25 * (phase * 2.0).sin();
-    let refr = p.refraction * p.bevel * flow;
+    let refr = s.shape[2];
 
     let mut out = vec![0u8; w * h * 3];
     for y in 0..h {
@@ -217,8 +253,8 @@ pub fn render(p: &GlassParams, w: usize, h: usize, t: f32, offset: (f32, f32)) -
             if alpha > 0.0 {
                 let g = panel.gradient(px, py);
                 // 0 at the edge, 1 at the inner end of the bevel.
-                let s = (-d / p.bevel).clamp(0.0, 1.0);
-                let f = (1.0 - (1.0 - s) * (1.0 - s)).max(0.0).sqrt();
+                let s_depth = (-d / p.bevel).clamp(0.0, 1.0);
+                let f = (1.0 - (1.0 - s_depth) * (1.0 - s_depth)).max(0.0).sqrt();
                 let disp = refr * (1.0 - f);
 
                 let mut glass = refract(p, px, py, g, disp, wf, hf, t);

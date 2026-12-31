@@ -2,11 +2,14 @@
 name = "hyprglass"
 version = "0.1.0"
 edition = "2021"
-description = "Liquid-glass demo app with a native window, driven by a hyprlang configuration"
+description = "Liquid-glass demo app with a native window, drawn on the GPU, driven by a hyprlang configuration"
 
 [dependencies]
-# Native window with a CPU framebuffer (X11 on Linux, Windows, macOS).
-minifb = "0.27"
+# Native window (winit) and GPU rendering (wgpu: Vulkan, Metal, DX12 or OpenGL).
+wgpu = "0.20"
+winit = "0.29"
+pollster = "0.3"
+bytemuck = { version = "1", features = ["derive"] }
 
 [profile.release]
 opt-level = 3

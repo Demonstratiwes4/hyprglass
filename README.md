@@ -31,7 +31,7 @@ cargo run --release -- --export frames --frames 90 --fps 30
 ffmpeg -framerate 30 -i frames/frame_%04d.png -pix_fmt yuv420p glass.mp4
 ```
 
-Linux needs a running X11 session (or XWayland) for the window.
+The window needs a GPU driver with Vulkan or OpenGL (on Linux, Mesa is enough).
 
 ## Config
 
@@ -40,8 +40,9 @@ See `examples/hyprglass.conf`. Supported syntax: `$var = value`, `section { }` b
 
 ## Status
 
-- Native window (minifb) with the liquid-glass panel, drag, pause and reset.
-- Config from a hyprlang subset file; PNG frame export.
+- Native window (winit) with the glass drawn on the GPU (wgpu, WGSL shader), drag, pause and reset.
+- Config from a hyprlang subset file; PNG frame export (CPU reference renderer).
+- The GPU and CPU renderers implement the same math; keep `src/glass.wgsl` and `src/glass.rs` in sync.
 
 ## AppImage
 
