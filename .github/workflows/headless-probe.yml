@@ -51,6 +51,7 @@ jobs:
       - name: Pixel test (glass on vs off)
         run: |
           set +e
+          exec > "$RUNNER_TEMP/pixel.log" 2>&1
           HL="$(cat hl.path)"
           # Mesa with a GBM backend: the Nix Mesa in the Hyprland closure has none on this runner.
           MESA=""
@@ -68,9 +69,16 @@ jobs:
           export BG="$RUNNER_TEMP/bg.png"
           OUT="$RUNNER_TEMP/probe"
           python3 .github/probe/make_bg.py "$BG"
-          bash .github/probe/run_mode.sh off "$OUT"
-          bash .github/probe/run_mode.sh on "$OUT"
-          python3 .github/probe/compare.py "$OUT"
+          bash -x .github/probe/run_mode.sh off "$OUT"
+          bash -x .github/probe/run_mode.sh on "$OUT"
+          python3 .github/probe/compare.py "$OUT" 2>&1
+          echo "pixel step done"
+          python3 - "$RUNNER_TEMP/pixel.log" <<'PY'
+          import sys
+          t = open(sys.argv[1], errors="replace").read()[-2500:]
+          msg = t.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          print("::notice title=pixel-log::" + msg)
+          PY
           # Reports for the annotations (only the parts that matter, GitHub truncates long messages).
           python3 - "$OUT" "$RUNNER_TEMP" <<'PY'
           import os, sys
