@@ -19,6 +19,9 @@
 #include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
 #include <hyprland/src/desktop/rule/windowRule/WindowRuleApplicator.hpp>
 #include <hyprland/src/desktop/types/OverridableVar.hpp>
+#include <hyprland/src/render/gl/GLFramebuffer.hpp>
+#include <hyprland/src/render/Framebuffer.hpp>
+#include <GLES3/gl32.h>
 #include <hyprland/src/output/Monitor.hpp>
 
 #include <algorithm>
@@ -29,7 +32,8 @@ namespace {
     constexpr float BEVEL_DEVICE_PX = 90.F; // width of the soft refractive edge, logical px at scale 1
     constexpr float GLASS_RADIUS    = 16.F;  // corner radius in logical px; keep equal to decoration:rounding
     constexpr float REFRACTION      = 0.35F; // displacement strength, multiplied by bevel width (soft, not strong)
-    constexpr float GLASS_ALPHA     = 1.F;   // glass sits behind the window; the window itself stays sharp
+    constexpr float BLUR_DEVICE_PX  = 6.F;   // blur radius, logical px at scale 1
+    constexpr int   BLUR_TAPS       = 9;
 
     HANDLE                           g_handle = nullptr;
     std::vector<CHyprSignalListener> g_listeners;
@@ -62,7 +66,7 @@ namespace {
 
     // Glass mesh over the rounded box. Rings step inwards from the rim; the outer rings are pulled
     // toward the centre (refraction), the inner area is filled with identity sampling.
-    std::vector<SMeshRenderVertex> buildLensMesh(const CBox& box, const Vector2D& texSize, float scale) {
+    std::vector<SMeshRenderVertex> buildLensMesh(const CBox& box, const Vector2D& texSize, float scale, const Vector2D& tapOffset) {
         const double w           = box.w;
         const double h           = box.h;
         const double bevelPx     = std::min<double>(BEVEL_DEVICE_PX * scale, 0.45 * std::min(w, h));
@@ -72,8 +76,8 @@ namespace {
         const double cy          = box.y + h * 0.5;
 
         const auto toVertex = [&](const Vector2D& p, double disp) -> SMeshRenderVertex {
-            double sx = p.x;
-            double sy = p.y;
+            double sx = p.x + tapOffset.x;
+            double sy = p.y + tapOffset.y;
             if (disp > 0.0) {
                 const double dx  = cx - p.x;
                 const double dy  = cy - p.y;
@@ -134,6 +138,22 @@ namespace {
         return verts;
     }
 
+    // Snapshot of the frame taken right before a glass pass; the glass samples this copy so it never
+    // reads the framebuffer it is drawing into.
+    SP<Render::IFramebuffer> g_snapshotFB;
+
+    bool ensureSnapshot(const SP<Render::IFramebuffer>& src) {
+        if (!g_snapshotFB)
+            g_snapshotFB = g_pHyprRenderer->createFB("hyprglass-snapshot");
+        if (!g_snapshotFB)
+            return false;
+        if (g_snapshotFB->m_size != src->m_size || g_snapshotFB->m_drmFormat != src->m_drmFormat) {
+            if (!g_snapshotFB->alloc(sc<int>(src->m_size.x), sc<int>(src->m_size.y), src->m_drmFormat))
+                return false;
+        }
+        return true;
+    }
+
     class CGlassPassElement : public IPassElement {
       public:
         struct SData {
@@ -154,27 +174,44 @@ namespace {
             if (damage.empty())
                 return {};
 
-            // Same blur context Hyprland uses for window blur: pattern box, owner and rounded shape.
-            Render::SBlurContext blurCtx;
-            blurCtx.patternBox = m_data.box;
-            blurCtx.owner      = m_data.owner;
-            blurCtx.shape      = Render::SBlurShape{
-                .box           = m_data.box,
-                .radius        = GLASS_RADIUS * m_data.scale,
-                .roundingPower = 2.F,
+            // Own pipeline: copy the frame as it is right now (it holds every window drawn so far,
+            // i.e. the windows below this one), then draw it through the lens mesh with box blur taps.
+            const auto src = ctx.m_data.currentFB;
+            if (!src || !ensureSnapshot(src))
+                return {};
+            const auto srcGL = dynamic_cast<Render::GL::CGLFramebuffer*>(src.get());
+            const auto dstGL = dynamic_cast<Render::GL::CGLFramebuffer*>(g_snapshotFB.get());
+            if (!srcGL || !dstGL)
+                return {};
+
+            Render::GL::g_pHyprOpenGL->setCapStatus(GL_SCISSOR_TEST, false);
+            Render::GL::g_pHyprOpenGL->bindFramebuffer(GL_READ_FRAMEBUFFER, srcGL->getFBID());
+            Render::GL::g_pHyprOpenGL->bindFramebuffer(GL_DRAW_FRAMEBUFFER, dstGL->getFBID());
+            const int W = sc<int>(src->m_size.x);
+            const int H = sc<int>(src->m_size.y);
+            glBlitFramebuffer(0, 0, W, H, 0, 0, W, H, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            src->bind();
+
+            const auto tex = g_snapshotFB->getTexture();
+            if (!tex || !tex->ok())
+                return {};
+
+            // Box blur: centre plus 8 taps on a ring. Tap i is blended with alpha 1/(i+1), which
+            // averages the taps exactly.
+            const double r = BLUR_DEVICE_PX * m_data.scale;
+            const Vector2D offsets[BLUR_TAPS] = {
+                {0.0, 0.0}, {r, 0.0}, {-r, 0.0}, {0.0, r}, {0.0, -r},
+                {r * 0.7, r * 0.7}, {-r * 0.7, r * 0.7}, {r * 0.7, -r * 0.7}, {-r * 0.7, -r * 0.7},
             };
-            const auto blurred = g_pHyprRenderer->blurMainFramebuffer(ctx, 1.F, damage, blurCtx);
-            const auto tex     = blurred ? blurred->getTexture() : nullptr;
-            if (tex && tex->ok()) {
-                const auto verts = buildLensMesh(m_data.box, tex->m_size, m_data.scale);
+            for (int i = 0; i < BLUR_TAPS; ++i) {
+                const auto verts = buildLensMesh(m_data.box, tex->m_size, m_data.scale, offsets[i]);
                 Render::GL::g_pHyprOpenGL->renderTextureMesh(ctx, tex, m_data.box, verts,
                                                      Render::GL::CHyprOpenGLImpl::STextureRenderData{
                                                          .damage        = &damage,
-                                                         .a             = GLASS_ALPHA,
+                                                         .a             = 1.F / static_cast<float>(i + 1),
                                                          .allowCustomUV = true,
                                                      });
             }
-
             return {};
         }
 
