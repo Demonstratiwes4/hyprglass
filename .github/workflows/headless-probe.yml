@@ -68,9 +68,16 @@ jobs:
           EOF
           "$BIN" --version > "$RUNNER_TEMP/version.txt" 2>&1 || echo "version exit=$?" >> "$RUNNER_TEMP/version.txt"
           MESA=""
-          for p in $(nix-store -qR "$HL"); do
-            if [ -e "$p/lib/gbm/dri_gbm.so" ] && [ -z "$MESA" ]; then MESA="$p"; fi
+          for ref in nixpkgs#mesa nixpkgs#mesa.drivers; do
+            for p in $(nix build "$ref" --no-link --print-out-paths 2>>"$RUNNER_TEMP/mesa-build.txt"); do
+              if [ -e "$p/lib/gbm/dri_gbm.so" ] && [ -z "$MESA" ]; then MESA="$p"; fi
+            done
           done
+          if [ -z "$MESA" ]; then
+            for p in $(nix-store -qR "$HL"); do
+              if [ -e "$p/lib/gbm/dri_gbm.so" ] && [ -z "$MESA" ]; then MESA="$p"; fi
+            done
+          fi
           echo "MESA=[$MESA]" >> "$RUNNER_TEMP/bin.txt"
           echo "BIN=[$BIN]" > "$RUNNER_TEMP/bin.txt"
           echo "MESA=[$MESA]" >> "$RUNNER_TEMP/bin.txt"
