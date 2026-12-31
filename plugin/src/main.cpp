@@ -13,6 +13,8 @@
 #include <hyprland/src/render/Renderer.hpp>
 #include <hyprland/src/render/OpenGL.hpp>
 #include <hyprland/src/render/Texture.hpp>
+#include <hyprland/src/protocols/types/SurfaceState.hpp>
+#include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/render/pass/RectPassElement.hpp>
 #include <hyprland/src/render/pass/PassElement.hpp>
 #include <hyprland/src/helpers/DeformableMesh.hpp>
