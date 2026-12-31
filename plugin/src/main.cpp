@@ -164,13 +164,12 @@ namespace {
             const auto blurred = g_pHyprRenderer->blurMainFramebuffer(ctx, 1.F, damage, blurCtx);
             const auto tex     = blurred ? blurred->getTexture() : nullptr;
             if (tex && tex->ok()) {
-                const auto verts = buildLensMesh(m_data.box, tex->m_size, m_data.scale);
-                Render::GL::g_pHyprOpenGL->renderTextureMesh(ctx, tex, m_data.box, verts,
-                                                     Render::GL::CHyprOpenGLImpl::STextureRenderData{
-                                                         .damage        = &damage,
-                                                         .a             = GLASS_ALPHA,
-                                                         .allowCustomUV = true,
-                                                     });
+                // DIAGNOSTIC: plain blurred texture, no lens mesh.
+                Render::GL::g_pHyprOpenGL->renderTexture(ctx, tex, m_data.box,
+                                                         Render::GL::CHyprOpenGLImpl::STextureRenderData{
+                                                             .damage = &damage,
+                                                             .a      = GLASS_ALPHA,
+                                                         });
             }
 
             return {};
