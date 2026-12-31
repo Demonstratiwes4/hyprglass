@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=hyprglass
+GenericName=Liquid glass demo
+Comment=Liquid-glass demo renderer driven by a hyprlang config
+Exec=hyprglass %F
+Icon=hyprglass
+Terminal=true
+Categories=Graphics;Utility;
+Keywords=glass;hyprland;hyprlang;

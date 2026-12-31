@@ -1,0 +1,5 @@
+#!/bin/sh
+# Entry point of the AppImage. Forwards all arguments to the bundled binary.
+HERE="$(dirname "$(readlink -f "$0")")"
+export PATH="$HERE/usr/bin:$PATH"
+exec "$HERE/usr/bin/hyprglass" "$@"

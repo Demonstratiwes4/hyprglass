@@ -1,0 +1,11 @@
+[package]
+name = "hyprglass"
+version = "0.1.0"
+edition = "2021"
+description = "Liquid-glass demo renderer driven by a hyprlang configuration"
+
+# Intentionally no external dependencies: the crate builds offline with plain `cargo build`.
+[dependencies]
+
+[profile.release]
+opt-level = 3
