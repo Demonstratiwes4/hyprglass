@@ -1,0 +1,38 @@
+name: Hyprland headers (v0.57.2)
+
+# Builds the Hyprland v0.57.2 development output (headers + hyprland.pc) with Nix.
+# The plugin is compiled against exactly these headers, so its ABI matches.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  headers:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v31
+        with:
+          nix_path: nixpkgs=channel:nixos-unstable
+          extra_nix_config: |
+            accept-flake-config = true
+
+      - name: Build Hyprland v0.57.2 dev output
+        run: |
+          set +e
+          nix build "github:hyprwm/Hyprland/v0.57.2#hyprland.dev" --print-out-paths --no-link > dev.path 2> build.log
+          rc=$?
+          cat build.log
+          if [ $rc -ne 0 ]; then
+            grep -E '^error' build.log | sed 's/^/::error::/' || true
+            exit $rc
+          fi
+          DEV="$(cat dev.path)"
+          echo "headers at: $DEV"
+          ls "$DEV"
+          ls "$DEV/include/hyprland" | head -20 || true
+          find "$DEV" -name 'hyprland.pc' -print
