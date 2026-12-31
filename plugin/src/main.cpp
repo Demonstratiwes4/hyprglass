@@ -1,7 +1,7 @@
 // hyprglass: liquid-glass windows for Hyprland (v0.57.2 ABI).
 //
 // Before each window is drawn, a glass pass element is added behind it (windows stay sharp on top):
-//   1. the blurred backdrop under the window is captured (Hyprland's blur pipeline);
+//   1. the backdrop under the window is captured (sharp, no blur);
 //   2. that backdrop is drawn through a lens mesh: UVs are pulled toward the centre
 //      near the bevelled edge, which bends the background like a glass rim;
 //   3. the window is then drawn over it; window transparency (opacity < 1) lets the glass show through.
@@ -32,8 +32,6 @@ namespace {
     constexpr float BEVEL_DEVICE_PX = 90.F; // width of the soft refractive edge, logical px at scale 1
     constexpr float GLASS_RADIUS    = 16.F;  // corner radius in logical px; keep equal to decoration:rounding
     constexpr float REFRACTION      = 0.35F; // displacement strength, multiplied by bevel width (soft, not strong)
-    constexpr float BLUR_DEVICE_PX  = 6.F;   // blur radius, logical px at scale 1
-    constexpr int   BLUR_TAPS       = 9;
 
     HANDLE                           g_handle = nullptr;
     std::vector<CHyprSignalListener> g_listeners;
@@ -175,7 +173,7 @@ namespace {
                 return {};
 
             // Own pipeline: copy the frame as it is right now (it holds every window drawn so far,
-            // i.e. the windows below this one), then draw it through the lens mesh with box blur taps.
+            // i.e. the windows below this one), then draw it once through the lens mesh.
             const auto src = ctx.m_data.currentFB;
             if (!src || !ensureSnapshot(src))
                 return {};
@@ -196,22 +194,14 @@ namespace {
             if (!tex || !tex->ok())
                 return {};
 
-            // Box blur: centre plus 8 taps on a ring. Tap i is blended with alpha 1/(i+1), which
-            // averages the taps exactly.
-            const double r = BLUR_DEVICE_PX * m_data.scale;
-            const Vector2D offsets[BLUR_TAPS] = {
-                {0.0, 0.0}, {r, 0.0}, {-r, 0.0}, {0.0, r}, {0.0, -r},
-                {r * 0.7, r * 0.7}, {-r * 0.7, r * 0.7}, {r * 0.7, -r * 0.7}, {-r * 0.7, -r * 0.7},
-            };
-            for (int i = 0; i < BLUR_TAPS; ++i) {
-                const auto verts = buildLensMesh(m_data.box, tex->m_size, m_data.scale, offsets[i]);
-                Render::GL::g_pHyprOpenGL->renderTextureMesh(ctx, tex, m_data.box, verts,
-                                                     Render::GL::CHyprOpenGLImpl::STextureRenderData{
-                                                         .damage        = &damage,
-                                                         .a             = 1.F / static_cast<float>(i + 1),
-                                                         .allowCustomUV = true,
-                                                     });
-            }
+            // Single pass, no blur: the glass shows the backdrop as it is (sharp), only refracted.
+            const auto verts = buildLensMesh(m_data.box, tex->m_size, m_data.scale, Vector2D{0.0, 0.0});
+            Render::GL::g_pHyprOpenGL->renderTextureMesh(ctx, tex, m_data.box, verts,
+                                                 Render::GL::CHyprOpenGLImpl::STextureRenderData{
+                                                     .damage        = &damage,
+                                                     .a             = 1.F,
+                                                     .allowCustomUV = true,
+                                                 });
             return {};
         }
 
@@ -277,7 +267,7 @@ APICALL PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE handle) {
     g_handle = handle;
     g_listeners.push_back(Event::bus()->m_events.render.stage.listen(onRenderStage));
 
-    return {"hyprglass", "Liquid glass windows (lens refraction over blurred backdrop)", "Demonstratiwes4", "0.2.0"};
+    return {"hyprglass", "Liquid glass windows (lens refraction over sharp backdrop)", "Demonstratiwes4", "0.2.0"};
 }
 
 APICALL void PLUGIN_EXIT() {
