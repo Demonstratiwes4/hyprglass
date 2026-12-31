@@ -198,7 +198,7 @@ jobs:
           import os, sys
           d = sys.argv[1]
           t = open(os.path.join(d, "glass-file.txt"), errors="replace").read()[-3000:]
-          msg = t.replace("%", "%25").replace("\\r", "%0D").replace("\\n", "%0A")
+          msg = t.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
           print("::notice title=glass-file::" + msg)
           PY
 
