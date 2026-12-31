@@ -30,6 +30,10 @@ def window_rect(path):
     return int(at.group(1)), int(at.group(2)), int(size.group(1)), int(size.group(2))
 
 
+def px_on_at(img, x, y):
+    return "%s" % (img.getpixel((x, y)),) if img is not None else "-"
+
+
 def diff_mask(a, b):
     d = ImageChops.difference(a, b).convert("L")
     return d, d.point(lambda v: 255 if v > 8 else 0)
@@ -91,6 +95,21 @@ f_text, n_text = frac(mask, text)
 f_edge, n_edge = frac(mask, edge)
 f_calm, n_calm = frac(mask, calm)
 f_out, n_out = frac(mask, outside)
+
+# Diagnostics: is the window background translucent? Sample window pixels (no text) against the
+# wallpaper at the same spot. Opaque window -> sample equals black; translucent -> a blend of the wallpaper.
+bg_path = os.environ.get("BG", "")
+samples = []
+try:
+    bg = Image.open(bg_path).convert("RGB") if bg_path else None
+except Exception:
+    bg = None
+for sx, sy in [(x + 40, y + 40), (x + 300, y + 200), (x + w - 60, y + h - 60), (x + 500, y + 60)]:
+    if 0 <= sx < W and 0 <= sy < H:
+        samples.append("(%d,%d) on=%s off=%s bg=%s" % (sx, sy, px_on_at(on, sx, sy), px_on_at(off, sx, sy), px_on_at(bg, sx, sy) if bg else "-"))
+note("pixel-samples", " | ".join(samples))
+glass_log = os.path.join(out, "glass-on.log")
+note("pixel-glasslog", "lines=%d" % (len(open(glass_log).read().splitlines()) if os.path.exists(glass_log) else -1))
 
 note(
     "pixel-metrics",
