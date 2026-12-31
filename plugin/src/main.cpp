@@ -101,8 +101,8 @@ namespace {
             const auto tex     = blurred ? blurred->getTexture() : nullptr;
             if (tex && tex->ok()) {
                 const auto verts = buildLensMesh(m_data.box, tex->m_size, m_data.scale);
-                GL::g_pHyprOpenGL->renderTextureMesh(ctx, tex, m_data.box, verts,
-                                                     GL::CHyprOpenGLImpl::STextureRenderData{
+                Render::GL::g_pHyprOpenGL->renderTextureMesh(ctx, tex, m_data.box, verts,
+                                                     Render::GL::CHyprOpenGLImpl::STextureRenderData{
                                                          .damage        = &damage,
                                                          .a             = 1.F,
                                                          .allowCustomUV = true,
@@ -112,7 +112,9 @@ namespace {
             CRectPassElement::SRectData tint;
             tint.box   = m_data.box;
             tint.color = CHyprColor(1.0, 1.0, 1.0, m_data.tintA);
-            return {makeUnique<CRectPassElement>(tint)};
+            std::vector<UP<IPassElement>> out;
+            out.emplace_back(makeUnique<CRectPassElement>(tint));
+            return out;
         }
 
         bool needsLiveBlur(Render::CRenderContext& ctx) override {
