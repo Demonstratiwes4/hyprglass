@@ -27,7 +27,7 @@ jobs:
 
       - name: Build Hyprland v0.57.2
         run: |
-          nix build "github:hyprwm/Hyprland/v0.57.2#hyprland" --print-out-paths --no-link > hl.path
+          nix build "github:hyprwm/Hyprland/v0.57.2#hyprland" --print-out-paths --no-link | grep -v -- '-man$' > hl.path
           cat hl.path
 
       - name: Build plugin
