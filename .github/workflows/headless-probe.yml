@@ -42,8 +42,8 @@ jobs:
       - name: Start Hyprland headless
         run: |
           HL="$(cat hl.path)"
-          export XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg"
-          mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
+          export XDG_RUNTIME_DIR="/tmp/hx"
+          rm -rf "$XDG_RUNTIME_DIR"; mkdir -p "$XDG_RUNTIME_DIR" && chmod 700 "$XDG_RUNTIME_DIR"
           BIN="$HL/bin/Hyprland"
           if [ -x "$HL/bin/.Hyprland-wrapped" ]; then BIN="$HL/bin/.Hyprland-wrapped"; fi
           cat > "$RUNNER_TEMP/hypr.conf" <<EOF
@@ -53,13 +53,15 @@ jobs:
           "$BIN" --version > "$RUNNER_TEMP/version.txt" 2>&1 || echo "version exit=$?" >> "$RUNNER_TEMP/version.txt"
           echo "BIN=[$BIN]" > "$RUNNER_TEMP/bin.txt"
           (
-            export HYPRLAND_HEADLESS_ONLY=1 WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR"
+            export HYPRLAND_HEADLESS_ONLY=1 WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman AQ_TRACE=1 XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR"
             "$BIN" -c "$RUNNER_TEMP/hypr.conf" > "$RUNNER_TEMP/hypr.out" 2>&1
             echo "EXIT=$?" >> "$RUNNER_TEMP/hypr.out"
           ) &
           sleep 20
           pgrep -a -f Hyprland > "$RUNNER_TEMP/procs.txt" || echo none > "$RUNNER_TEMP/procs.txt"
           ls -la "$XDG_RUNTIME_DIR" > "$RUNNER_TEMP/xdg.txt" 2>&1 || true
+          find "$XDG_RUNTIME_DIR" -name 'hyprland.log' -exec cat {} + > "$RUNNER_TEMP/hyprlog.txt" 2>&1 || true
+          cat "$HOME"/.cache/hyprland/hyprlandCrashReport*.txt > "$RUNNER_TEMP/crash.txt" 2>/dev/null || true
           python3 - "$RUNNER_TEMP" <<'PY'
           import sys, os
           d = sys.argv[1]
@@ -74,6 +76,8 @@ jobs:
               "PROCS:\n" + rd("procs.txt", 500),
               "XDG:\n" + rd("xdg.txt", 500),
               "HYPR.OUT tail:\n" + rd("hypr.out", 2000),
+              "HYPRLAND.LOG tail:\n" + rd("hyprlog.txt", 1500),
+              "CRASH tail:\n" + rd("crash.txt", 800),
           ]
           msg = "\n".join(parts)
           msg = msg.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
@@ -82,7 +86,7 @@ jobs:
 
       - name: Check plugin is loaded
         run: |
-          export XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg"
+          export XDG_RUNTIME_DIR="/tmp/hx"
           HL="$(cat hl.path)"
           OUT="$( ("$HL/bin/hyprctl" plugin list; echo "---version"; "$HL/bin/hyprctl" version) 2>&1 | head -80 )"
           python3 -c "
