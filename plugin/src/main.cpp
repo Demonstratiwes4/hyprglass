@@ -314,7 +314,7 @@ void main() {
             glEnableVertexAttribArray(1);
             glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(SMeshRenderVertex), reinterpret_cast<const void*>(offsetof(SMeshRenderVertex, u)));
 
-            glUniformMatrix3fv(g_gl.locProj, 1, GL_TRUE, mat.getMatrix());
+            glUniformMatrix3fv(g_gl.locProj, 1, GL_TRUE, mat.getMatrix().data());
             glUniform1i(g_gl.locSnap, 0);
             glUniform1i(g_gl.locWin, 1);
             glUniform2f(g_gl.locTexel, static_cast<float>(r / tex->m_size.x), static_cast<float>(r / tex->m_size.y));
