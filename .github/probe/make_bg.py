@@ -20,3 +20,4 @@ for cx, cy, r, color in [
     draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=color, outline=(0, 0, 0), width=6)
 img.save(out)
 print("bg written", out)
+# run marker: 213918
