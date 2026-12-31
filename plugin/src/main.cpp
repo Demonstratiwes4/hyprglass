@@ -13,6 +13,7 @@
 #include <hyprland/src/render/Renderer.hpp>
 #include <hyprland/src/render/OpenGL.hpp>
 #include <hyprland/src/render/Texture.hpp>
+#include <hyprland/src/debug/log/Logger.hpp>
 #include <hyprland/src/protocols/types/SurfaceState.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/render/pass/RectPassElement.hpp>
@@ -192,6 +193,9 @@ void main() {
         GLint ok = 0;
         glGetShaderiv(sh, GL_COMPILE_STATUS, &ok);
         if (!ok) {
+            GLchar info[1024] = {};
+            glGetShaderInfoLog(sh, sizeof(info), nullptr, info);
+            Log::logger->log(Log::ERR, "hyprglass: shader compile failed: {}", info);
             glDeleteShader(sh);
             return 0;
         }
@@ -223,10 +227,14 @@ void main() {
         GLint ok = 0;
         glGetProgramiv(prog, GL_LINK_STATUS, &ok);
         if (!ok) {
+            GLchar info[1024] = {};
+            glGetProgramInfoLog(prog, sizeof(info), nullptr, info);
+            Log::logger->log(Log::ERR, "hyprglass: shader link failed: {}", info);
             glDeleteProgram(prog);
             g_gl.failed = true;
             return false;
         }
+        Log::logger->log(Log::INFO, "hyprglass: glass shader linked");
 
         g_gl.prog     = prog;
         g_gl.locProj  = glGetUniformLocation(prog, "uProj");
@@ -298,8 +306,23 @@ void main() {
             if (!tex || !tex->ok())
                 return {};
 
-            if (!ensureGlassProgram() || !m_data.windowTex || !m_data.windowTex->ok())
+            if (!ensureGlassProgram())
                 return {};
+            if (!m_data.windowTex || !m_data.windowTex->ok()) {
+                static bool warned = false;
+                if (!warned) {
+                    warned = true;
+                    Log::logger->log(Log::ERR, "hyprglass: window texture missing, glass skipped");
+                }
+                return {};
+            }
+            {
+                static bool loggedDraw = false;
+                if (!loggedDraw) {
+                    loggedDraw = true;
+                    Log::logger->log(Log::INFO, "hyprglass: glass pass drawing");
+                }
+            }
 
             const auto verts = buildLensMesh(m_data.box, tex->m_size, m_data.scale, Vector2D{0.0, 0.0});
             const double r   = BLUR_DEVICE_PX * m_data.scale;
@@ -398,8 +421,6 @@ void main() {
         if (!window->wlSurface() || !window->wlSurface()->resource())
             return;
         data.windowTex = window->wlSurface()->resource()->m_current.texture;
-        if (!data.windowTex)
-            return;
 
         // Use the renderer helper: it respects the current (nested) pass, so the glass is inserted
         // right before this window, not at the top level of the frame.
