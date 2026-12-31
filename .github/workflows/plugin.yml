@@ -23,6 +23,9 @@ jobs:
           extra_nix_config: |
             accept-flake-config = true
 
+      - name: Nix cache (GitHub Actions cache, no secrets)
+        uses: DeterminateSystems/magic-nix-cache-action@v15
+
       - name: Build Hyprland v0.57.2 headers (dev output)
         run: nix build "github:hyprwm/Hyprland/v0.57.2#hyprland.dev" --print-out-paths --no-link > dev.path
 
