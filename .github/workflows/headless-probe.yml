@@ -51,8 +51,12 @@ jobs:
           plugin = $RUNNER_TEMP/hyprglass.so
           EOF
           "$BIN" --version > "$RUNNER_TEMP/version.txt" 2>&1 || echo "version exit=$?" >> "$RUNNER_TEMP/version.txt"
-          (env HYPRLAND_HEADLESS_ONLY=1 WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman \
-            "$BIN" -c "$RUNNER_TEMP/hypr.conf" > "$RUNNER_TEMP/hypr.out" 2>&1; echo "EXIT=$?" >> "$RUNNER_TEMP/hypr.out") &
+          echo "BIN=[$BIN]" > "$RUNNER_TEMP/bin.txt"
+          (
+            export HYPRLAND_HEADLESS_ONLY=1 WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR"
+            "$BIN" -c "$RUNNER_TEMP/hypr.conf" > "$RUNNER_TEMP/hypr.out" 2>&1
+            echo "EXIT=$?" >> "$RUNNER_TEMP/hypr.out"
+          ) &
           sleep 20
           pgrep -a -f Hyprland > "$RUNNER_TEMP/procs.txt" || echo none > "$RUNNER_TEMP/procs.txt"
           ls -la "$XDG_RUNTIME_DIR" > "$RUNNER_TEMP/xdg.txt" 2>&1 || true
@@ -65,7 +69,7 @@ jobs:
               except Exception as e:
                   return "unreadable: %s" % e
           parts = [
-              "BIN=" + os.environ.get("BIN", ""),
+              rd("bin.txt", 300),
               "VERSION:\n" + rd("version.txt", 1500),
               "PROCS:\n" + rd("procs.txt", 500),
               "XDG:\n" + rd("xdg.txt", 500),
@@ -75,7 +79,6 @@ jobs:
           msg = msg.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
           print("::notice title=start-report::" + msg)
           PY
-          env BIN="$BIN" true
 
       - name: Check plugin is loaded
         run: |
