@@ -19,6 +19,7 @@ if [ -x "$HL/bin/.Hyprland-wrapped" ]; then BIN="$HL/bin/.Hyprland-wrapped"; fi
 CFG="$OUT/hypr-$MODE.lua"
 {
   echo 'hl.monitor({ output = "", mode = "1024x768@60", position = "0x0", scale = 1 })'
+  echo 'hl.config({ general = { gaps_out = 200, gaps_in = 0 } })'
   if [ "$MODE" = "on" ]; then
     echo "hl.plugin.load(\"$PLUGIN_SO\")"
   fi
