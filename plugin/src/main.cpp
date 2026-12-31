@@ -138,32 +138,6 @@ namespace {
         return verts;
     }
 
-    // DIAGNOSTIC: glass only in the ring around the window (outer box minus inner box), plain sampling.
-    std::vector<SMeshRenderVertex> buildRingMesh(const CBox& outer, const CBox& inner, const Vector2D& texSize) {
-        const auto v = [&](double px, double py) -> SMeshRenderVertex {
-            return {
-                .x = sc<float>((px - outer.x) / outer.w),
-                .y = sc<float>((py - outer.y) / outer.h),
-                .u = sc<float>(px / texSize.x),
-                .v = sc<float>(py / texSize.y),
-            };
-        };
-        const double ox0 = outer.x, oy0 = outer.y, ox1 = outer.x + outer.w, oy1 = outer.y + outer.h;
-        const double ix0 = inner.x, iy0 = inner.y, ix1 = inner.x + inner.w, iy1 = inner.y + inner.h;
-        const double quads[4][8] = {
-            {ox0, oy0, ox1, oy0, ix1, iy0, ix0, iy0}, // top
-            {ix0, iy1, ix1, iy1, ox1, oy1, ox0, oy1}, // bottom
-            {ox0, oy0, ix0, iy0, ix0, iy1, ox0, oy1}, // left
-            {ix1, iy0, ox1, oy0, ox1, oy1, ix1, iy1}, // right
-        };
-        std::vector<SMeshRenderVertex> verts;
-        for (const auto& q : quads) {
-            const auto a = v(q[0], q[1]), b = v(q[2], q[3]), c = v(q[4], q[5]), d = v(q[6], q[7]);
-            verts.insert(verts.end(), {a, b, c, a, c, d});
-        }
-        return verts;
-    }
-
     // Snapshot of the frame taken right before a glass pass; the glass samples this copy so it never
     // reads the framebuffer it is drawing into.
     SP<Render::IFramebuffer> g_snapshotFB;
@@ -186,8 +160,6 @@ namespace {
             CBox       box;
             float      scale = 1.F;
             PHLWINDOWREF owner;
-            CBox       inner;       // DIAGNOSTIC: window box, excluded from the glass ring
-            bool       ring = false; // DIAGNOSTIC: draw ring instead of lens
         };
 
         explicit CGlassPassElement(const SData& data) : m_data(data) {
@@ -290,13 +262,6 @@ namespace {
                           Vector2D{size.x * scale, size.y * scale}};
         data.scale = scale;
         data.owner = window;
-
-        // DIAGNOSTIC: glass ring only, 40 logical px around the window, window interior untouched.
-        constexpr double DIAG_RING_PX = 40.0;
-        data.inner = data.box;
-        data.ring  = true;
-        data.box   = CBox{data.box.x - DIAG_RING_PX * scale, data.box.y - DIAG_RING_PX * scale,
-                          data.box.w + 2.0 * DIAG_RING_PX * scale, data.box.h + 2.0 * DIAG_RING_PX * scale};
 
         // Use the renderer helper: it respects the current (nested) pass, so the glass is inserted
         // right before this window, not at the top level of the frame.
