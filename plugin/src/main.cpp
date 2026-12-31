@@ -17,6 +17,8 @@
 #include <hyprland/src/helpers/DeformableMesh.hpp>
 #include <hyprland/src/desktop/view/window/Window.hpp>
 #include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
+#include <hyprland/src/desktop/rule/windowRule/WindowRuleApplicator.hpp>
+#include <hyprland/src/desktop/types/OverridableVar.hpp>
 #include <hyprland/src/output/Monitor.hpp>
 
 #include <algorithm>
@@ -208,6 +210,11 @@ namespace {
         auto  window = ctx.m_data.currentWindow.lock();
         if (!window)
             return;
+
+        // Glass replaces Hyprland's own blur for this window. Without noblur, Hyprland composites the
+        // window against its pre-frame blur cache, which does not contain the glass (hyprnux/hyprglass #46).
+        if (window->m_ruleApplicator && !window->m_ruleApplicator->noBlur().valueOrDefault())
+            window->m_ruleApplicator->noBlur().set(true, Desktop::Types::PRIORITY_SET_PROP);
 
         const auto scale = ev.monitor->m_scale;
         const auto pos   = window->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
