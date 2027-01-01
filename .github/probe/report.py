@@ -66,7 +66,6 @@ elif section == "B":
         emit("hypr-out-" + mode, read(os.path.join(out, "hypr-%s.out" % mode), 1800), 1800)
         emit("clients-" + mode, read(os.path.join(out, "clients-%s.txt" % mode), 500), 500)
         emit("glass-log-" + mode, read(os.path.join(out, "glass-%s.log" % mode), 800), 800)
-    emit("hypr-out-magenta", read(os.path.join(out, "hypr-magenta.out"), 600), 600)
     # Pass order: marker elements and the glass pass, in execution order.
     lines = []
     try:
