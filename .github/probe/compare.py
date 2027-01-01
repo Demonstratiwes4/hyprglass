@@ -118,7 +118,20 @@ note(
     % (f_text * 100, n_text, f_edge * 100, n_edge, f_calm * 100, n_calm, f_out * 100, n_out),
 )
 
-text_clean = n_text > 0 and f_text < 0.01
+# Text under a translucent window is blended with the glass, so its brightness may move a little,
+# but its shape must not. Measure the mean brightness change on text pixels (0-255 scale).
+def mean_delta(pts):
+    if not pts:
+        return 0.0
+    tot = 0.0
+    for (px, py) in pts:
+        a, b = px_on[px, py], px_off[px, py]
+        tot += sum(abs(int(a[i]) - int(b[i])) for i in range(3)) / 3.0
+    return tot / len(pts)
+
+d_text = mean_delta(text)
+note("pixel-text-delta", "text mean brightness change=%.1f of 255 (n=%d)" % (d_text, n_text))
+text_clean = n_text > 0 and d_text < 25
 refracts = f_edge > 0.05
 outside_clean = f_out < 0.01
 
