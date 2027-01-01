@@ -319,7 +319,7 @@ void main() {
             // Diagnostics: how often the pass draws, and what the snapshot holds near the left rim.
             static int draws = 0;
             ++draws;
-            if (draws <= 3 || draws % 25 == 0) {
+            if (draws <= 300 || draws % 100 == 0) {
                 Render::GL::g_pHyprOpenGL->bindFramebuffer(GL_READ_FRAMEBUFFER, dstGL->getFBID());
                 const int sx = sc<int>(m_data.box.x + 12.0);
                 const int sy = sc<int>(H - (m_data.box.y + m_data.box.h * 0.5));
