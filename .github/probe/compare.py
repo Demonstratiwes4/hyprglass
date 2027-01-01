@@ -124,8 +124,7 @@ note(
     % (f_text * 100, n_text, f_edge * 100, n_edge, f_calm * 100, n_calm, f_out * 100, n_out),
 )
 
-# Text under a translucent window is blended with the glass, so its brightness may move a little,
-# but its shape must not. Measure the mean brightness change on text pixels (0-255 scale).
+# Mean brightness change on text pixels (0-255 scale), informational only.
 def mean_delta(pts):
     if not pts:
         return 0.0
@@ -137,7 +136,32 @@ def mean_delta(pts):
 
 d_text = mean_delta(text)
 note("pixel-text-delta", "text mean brightness change=%.1f of 255 (n=%d)" % (d_text, n_text))
-text_clean = n_text > 0 and d_text < 25
+
+
+def lum(c):
+    return (int(c[0]) + int(c[1]) + int(c[2])) / 3.0
+
+
+def median_lum(img, pts):
+    vals = sorted(lum(img[px, py]) for (px, py) in pts)
+    return vals[len(vals) // 2] if vals else 0.0
+
+
+# Readability: text must still stand out from the window background as much as it does without
+# the glass (contrast of text over the calm window area, measured in both renders).
+contrast_on = 0.0
+contrast_off = 0.0
+if text and calm:
+    bg_on = median_lum(px_on, calm)
+    bg_off = median_lum(px_off, calm)
+    contrast_on = sum(lum(px_on[px, py]) for (px, py) in text) / len(text) - bg_on
+    contrast_off = sum(lum(px_off[px, py]) for (px, py) in text) / len(text) - bg_off
+note(
+    "pixel-text-contrast",
+    "text contrast over window bg: on=%.1f off=%.1f (of 255), kept=%.0f%%"
+    % (contrast_on, contrast_off, (100.0 * contrast_on / contrast_off) if contrast_off > 1 else 0.0),
+)
+text_clean = n_text > 0 and contrast_off > 20 and contrast_on >= 0.6 * contrast_off
 refracts = f_edge > 0.05
 outside_clean = f_out < 0.01
 

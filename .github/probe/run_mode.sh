@@ -39,8 +39,6 @@ for c in /dev/dri/card*; do
 done
 echo "pinned render card: ${PIN:-none}" > "$OUT/pin-$MODE.txt"
 if [ -n "$PIN" ]; then export AQ_DRM_DEVICES="$PIN"; fi
-if [ "$MODE" = "magenta" ] || [ "$MODE" = "post" ]; then export HG_PROBE_MAGENTA=1; fi
-if [ "$MODE" = "post" ]; then export HG_PROBE_POST=1; fi
 export HYPRLAND_HEADLESS_ONLY=1
 export WLR_BACKENDS=headless
 export WLR_LIBINPUT_NO_DEVICES=1
