@@ -104,7 +104,7 @@ try:
     bg = Image.open(bg_path).convert("RGB") if bg_path else None
 except Exception:
     bg = None
-for sx, sy in [(x + 40, y + 40), (x + 300, y + 200), (x + w - 60, y + h - 60), (x + 500, y + 60)]:
+for sx, sy in [(10, 10), (1000, 740), (x + 40, y + 40), (x + w - 60, y + h - 60), (x + 500, y + 60)]:
     if 0 <= sx < W and 0 <= sy < H:
         samples.append("(%d,%d) on=%s off=%s bg=%s" % (sx, sy, px_on_at(on, sx, sy), px_on_at(off, sx, sy), px_on_at(bg, sx, sy) if bg else "-"))
 note("pixel-samples", " | ".join(samples))

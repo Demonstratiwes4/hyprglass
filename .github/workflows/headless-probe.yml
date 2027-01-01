@@ -77,6 +77,13 @@ jobs:
           echo "pixel step done"
           grep "^::notice" "$RUNNER_TEMP/pixel.log" >&3 || true
           for f in "$OUT"/hypr-*.out; do echo "== $f"; tail -c 1200 "$f"; echo; done > "$RUNNER_TEMP/houts.txt" 2>&1 || true
+          grep -i "swaybg\|layer\|wayland\|fail\|error\|foot" "$OUT"/hypr-on.out | tail -c 1500 > "$RUNNER_TEMP/swaybg.txt" 2>&1 || true
+          python3 - "$RUNNER_TEMP/swaybg.txt" >&3 <<'PY'
+          import sys
+          t = open(sys.argv[1], errors="replace").read()[-1500:] or "no matches"
+          msg = t.replace("%", "%25").replace("\\r", "%0D").replace("\\n", "%0A")
+          print("::notice title=pixel-swaybg::" + msg)
+          PY
           for f in "$HOME"/.cache/hyprland/hyprlandCrashReport*.txt; do echo "== crash $f"; head -c 1800 "$f"; echo; done > "$RUNNER_TEMP/crash.txt" 2>&1 || true
           python3 - "$RUNNER_TEMP/crash.txt" >&3 <<'PY'
           import sys
