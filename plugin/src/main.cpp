@@ -279,6 +279,60 @@ void main() {
         return true;
     }
 
+    // Backdrop captured once per frame at RENDER_PRE_WINDOWS, before any window is drawn, so the
+    // glass only ever sees the wallpaper and layers underneath, never the windows themselves.
+    bool g_backdropReady = false;
+
+    bool captureBackdrop(const SP<Render::IFramebuffer>& src) {
+        if (!src || !ensureSnapshot(src))
+            return false;
+        const auto srcGL = dynamic_cast<Render::GL::CGLFramebuffer*>(src.get());
+        const auto dstGL = dynamic_cast<Render::GL::CGLFramebuffer*>(g_snapshotFB.get());
+        if (!srcGL || !dstGL)
+            return false;
+        Render::GL::g_pHyprOpenGL->setCapStatus(GL_SCISSOR_TEST, false);
+        Render::GL::g_pHyprOpenGL->bindFramebuffer(GL_READ_FRAMEBUFFER, srcGL->getFBID());
+        Render::GL::g_pHyprOpenGL->bindFramebuffer(GL_DRAW_FRAMEBUFFER, dstGL->getFBID());
+        const int W = sc<int>(src->m_size.x);
+        const int H = sc<int>(src->m_size.y);
+        glBlitFramebuffer(0, 0, W, H, 0, 0, W, H, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        src->bind();
+        return true;
+    }
+
+    // Pass element that performs the capture in draw order, i.e. before the window elements.
+    class CBackdropCopyElement : public IPassElement {
+      public:
+        std::vector<UP<IPassElement>> draw(Render::CRenderContext& ctx) override {
+            g_backdropReady = captureBackdrop(ctx.m_data.currentFB);
+            return {};
+        }
+
+        bool needsLiveBlur(Render::CRenderContext& ctx) override {
+            return false;
+        }
+
+        bool needsPrecomputeBlur(Render::CRenderContext& ctx) override {
+            return false;
+        }
+
+        const char* passName() override {
+            return "CBackdropCopyElement";
+        }
+
+        ePassElementType type() override {
+            return EK_CUSTOM;
+        }
+
+        bool undiscardable(Render::CRenderContext& ctx) override {
+            return true;
+        }
+
+        std::optional<CBox> boundingBox(Render::CRenderContext& ctx) override {
+            return std::nullopt;
+        }
+    };
+
     class CGlassPassElement : public IPassElement {
       public:
         struct SData {
@@ -300,22 +354,16 @@ void main() {
             if (damage.empty())
                 return {};
 
-            // Own pipeline: copy the frame as it is right now (it holds every window drawn so far,
-            // i.e. the windows below this one), then draw it once through the lens mesh.
+            // The backdrop was captured at RENDER_PRE_WINDOWS; draw the glass from that copy.
             const auto src = ctx.m_data.currentFB;
-            if (!src || !ensureSnapshot(src))
+            if (!src || !g_snapshotFB || !g_backdropReady)
                 return {};
-            const auto srcGL = dynamic_cast<Render::GL::CGLFramebuffer*>(src.get());
             const auto dstGL = dynamic_cast<Render::GL::CGLFramebuffer*>(g_snapshotFB.get());
-            if (!srcGL || !dstGL)
+            if (!dstGL)
                 return {};
-
-            Render::GL::g_pHyprOpenGL->setCapStatus(GL_SCISSOR_TEST, false);
-            Render::GL::g_pHyprOpenGL->bindFramebuffer(GL_READ_FRAMEBUFFER, srcGL->getFBID());
-            Render::GL::g_pHyprOpenGL->bindFramebuffer(GL_DRAW_FRAMEBUFFER, dstGL->getFBID());
             const int W = sc<int>(src->m_size.x);
             const int H = sc<int>(src->m_size.y);
-            glBlitFramebuffer(0, 0, W, H, 0, 0, W, H, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+            Render::GL::g_pHyprOpenGL->setCapStatus(GL_SCISSOR_TEST, false);
             src->bind();
 
             // Diagnostics: how often the pass draws, and what the snapshot holds near the left rim.
@@ -497,6 +545,8 @@ void main() {
     void onRenderStage(Event::SRenderStageEvent ev) {
         if (ev.stage == RENDER_PRE_WINDOW)
             diag("stage PRE_WINDOW seen");
+        if (ev.stage == RENDER_PRE_WINDOWS && ev.context && ev.monitor)
+            g_pHyprRenderer->addPassElement(ev.context->get(), makeUnique<CBackdropCopyElement>());
         if (std::getenv("HG_PROBE_ORDER") && ev.context && ev.monitor) {
             const char* tag = nullptr;
             if (ev.stage == RENDER_PRE_WINDOWS)
