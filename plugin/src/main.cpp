@@ -190,6 +190,7 @@ void main() {
     c += texture(uSnap, vSnap + vec2(0.0, -uTexel.y)).rgb;
     c /= 5.0;
     float winA = texture(uWin, vWin).a;
+    if (uAlpha > 1.5) { fragColor = vec4(1.0, 0.0, 0.0, 1.0); return; } // probe: solid red
     fragColor = vec4(c, (1.0 - winA) * uAlpha);
 }
 )";
@@ -389,7 +390,7 @@ void main() {
             glUniform1i(g_gl.locSnap, 0);
             glUniform1i(g_gl.locWin, 1);
             glUniform2f(g_gl.locTexel, static_cast<float>(r / tex->m_size.x), static_cast<float>(r / tex->m_size.y));
-            glUniform1f(g_gl.locAlpha, 1.F);
+            glUniform1f(g_gl.locAlpha, std::getenv("HG_PROBE_SOLID") ? 2.F : 1.F);
 
             glActiveTexture(GL_TEXTURE0);
             tex->bind();
