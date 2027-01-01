@@ -72,7 +72,7 @@ jobs:
           OUT="$RUNNER_TEMP/probe"
           python3 .github/probe/make_bg.py "$BG"
           # Hyprland start is flaky on this runner: retry each mode until a screenshot exists.
-          for mode in off on; do
+          for mode in off on ref; do
             for try in 1 2 3 4; do
               timeout 200 bash -x .github/probe/run_mode.sh "$mode" "$OUT"
               if [ -f "$OUT/shot-$mode.png" ]; then echo "$mode ok on try $try"; break; fi

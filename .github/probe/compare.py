@@ -68,6 +68,11 @@ note("pixel-geometry", "image=%dx%d window=(%d,%d %dx%d)" % (W, H, x, y, w, h))
 _, mask = diff_mask(on, off)
 px_off = off.load()
 px_on = on.load()
+# Text mask from the opaque reference run (white text on an opaque window), if it was taken.
+try:
+    px_ref = Image.open(os.path.join(out, "shot-ref.png")).convert("RGB").load()
+except Exception:
+    px_ref = None
 
 # Window interior, split into: bright text (white on black in the reference run), the bevel band
 # near the window edge, and the calm interior. Outside the window: sanity ring.
@@ -77,8 +82,8 @@ for py in range(0, H, 2):
         inside = x <= px < x + w and y <= py < y + h
         if inside:
             if x + 6 <= px < x + w - 6 and y + 6 <= py < y + h - 6:
-                r, g, b = px_off[px, py]
-                if min(r, g, b) > 150:
+                r, g, b = px_ref[px, py] if px_ref is not None else px_off[px, py]
+                if min(r, g, b) > (200 if px_ref is not None else 150):
                     text.append((px, py))
                     continue
             dist = min(px - x, x + w - 1 - px, py - y, y + h - 1 - py)

@@ -5,6 +5,9 @@
 # Environment (set by the workflow): HL, MESA, FOOT, SWAYBG, GRIM, BG, PLUGIN_SO
 set -u
 MODE="$1"
+# The reference run has an opaque window, so its white text is a clean text mask.
+WIN_OPACITY=0.6
+if [ "$MODE" = "ref" ]; then WIN_OPACITY=1.0; fi
 OUT="$2"
 mkdir -p "$OUT"
 
@@ -20,7 +23,7 @@ CFG="$OUT/hypr-$MODE.lua"
 {
   echo 'hl.monitor({ output = "", mode = "1024x768@60", position = "0x0", scale = 1 })'
   # The window must be translucent, otherwise the opaque window hides the glass drawn under it.
-  echo 'hl.config({ general = { gaps_out = 200, gaps_in = 0 }, decoration = { active_opacity = 0.6, inactive_opacity = 0.6 }, debug = { damage_tracking = 0 } })'
+  echo 'hl.config({ general = { gaps_out = 200, gaps_in = 0 }, decoration = { active_opacity = $WIN_OPACITY, inactive_opacity = $WIN_OPACITY }, debug = { damage_tracking = 0 } })'
   if [ "$MODE" = "on" ]; then
     echo "hl.plugin.load(\"$PLUGIN_SO\")"
   fi
