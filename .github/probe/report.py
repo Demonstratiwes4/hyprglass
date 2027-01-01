@@ -49,7 +49,7 @@ if section == "A":
     try:
         from PIL import Image
         pts = [(241, 241), (501, 401), (213, 384), (10, 10)]
-        for name in ["off", "on", "solid"]:
+        for name in ["off", "on"]:
             im = Image.open(os.path.join(out, "shot-%s.png" % name)).convert("RGB")
             white = sum(1 for x in range(201, 823, 2) for y in range(201, 567, 2)
                         if min(im.getpixel((x, y))) > 200)
