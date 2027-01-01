@@ -77,7 +77,7 @@ for py in range(0, H, 2):
         if inside:
             if x + 6 <= px < x + w - 6 and y + 6 <= py < y + h - 6:
                 r, g, b = px_off[px, py]
-                if min(r, g, b) > 200:
+                if min(r, g, b) > 150:
                     text.append((px, py))
                     continue
             dist = min(px - x, x + w - 1 - px, py - y, y + h - 1 - py)
