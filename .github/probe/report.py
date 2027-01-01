@@ -70,12 +70,12 @@ elif section == "B":
     lines = []
     try:
         for line in open(os.path.join(out, "glass-on.log"), errors="replace"):
-            if "order seq=" in line or "glass draws=" in line or "glass pass drawing" in line or "glass shader" in line:
+            if "order seq=" in line or "glass draws=" in line or "glass pass drawing" in line or "glass window surface" in line:
                 lines.append(line.strip())
     except Exception as e:
         lines = ["unreadable: %s" % e]
-    emit("order-log", "\n".join(l for l in lines if "glass pass drawing" not in l), 1500)
-    fmt = [l for l in lines if "glass pass drawing" in l]
+    emit("order-log", "\n".join(l for l in lines if "glass pass drawing" not in l and "glass window surface" not in l), 1500)
+    fmt = [l for l in lines if "glass pass drawing" in l or "glass window surface" in l]
     emit("glass-format", "\n".join(fmt) or "no format line", 400)
 
 else:

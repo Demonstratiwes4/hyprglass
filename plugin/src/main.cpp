@@ -543,6 +543,13 @@ void main() {
             return;
         }
         data.windowTex = window->wlSurface()->resource()->m_current.texture;
+        if (data.windowTex) {
+            diag("glass window surface tex size=" + std::to_string(sc<int>(data.windowTex->m_size.x)) + "x" + std::to_string(sc<int>(data.windowTex->m_size.y)) +
+                 " bufferSize=" + std::to_string(sc<int>(window->wlSurface()->resource()->m_current.bufferSize.x)) + "x" +
+                 std::to_string(sc<int>(window->wlSurface()->resource()->m_current.bufferSize.y)) + " opaque=" + std::to_string(data.windowTex->m_opaque) +
+                 " window size=" + std::to_string(sc<int>(size.x)) + "x" + std::to_string(sc<int>(size.y)));
+        } else
+            diag("glass window surface has no texture");
 
         // Use the renderer helper: it respects the current (nested) pass, so the glass is inserted
         // right before this window, not at the top level of the frame.
