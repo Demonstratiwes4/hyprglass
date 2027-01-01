@@ -150,15 +150,6 @@ namespace {
 
     // Diagnostics: the Hyprland rolling log is flooded by DEBUG lines, so status goes to a file.
     // Each distinct message is written once.
-    void diag(const std::string& msg) {
-        static std::set<std::string> seen;
-        if (!seen.insert(msg).second)
-            return;
-        if (FILE* f = std::fopen("/tmp/hyprglass.log", "a")) {
-            std::fprintf(f, "%s\n", msg.c_str());
-            std::fclose(f);
-        }
-    }
 
     // Glass shader: refracted backdrop (snapshot, lightly blurred) shown only where the window itself
     // is transparent. Where the window has content (alpha 1) the glass is removed, so text stays clean.
@@ -213,7 +204,6 @@ void main() {
         if (!ok) {
             GLchar info[1024] = {};
             glGetShaderInfoLog(sh, sizeof(info), nullptr, info);
-            diag(std::string("shader compile failed: ") + info);
             glDeleteShader(sh);
             return 0;
         }
@@ -247,12 +237,10 @@ void main() {
         if (!ok) {
             GLchar info[1024] = {};
             glGetProgramInfoLog(prog, sizeof(info), nullptr, info);
-            diag(std::string("shader link failed: ") + info);
             glDeleteProgram(prog);
             g_gl.failed = true;
             return false;
         }
-        diag("glass shader linked");
 
         g_gl.prog     = prog;
         g_gl.locProj  = glGetUniformLocation(prog, "uProj");
@@ -363,65 +351,16 @@ void main() {
             const auto dstGL = dynamic_cast<Render::GL::CGLFramebuffer*>(g_snapshotFB.get());
             if (!dstGL)
                 return {};
-            const int W = sc<int>(src->m_size.x);
-            const int H = sc<int>(src->m_size.y);
             Render::GL::g_pHyprOpenGL->setCapStatus(GL_SCISSOR_TEST, false);
             src->bind();
-
-            // Diagnostics: how often the pass draws, and what the snapshot holds near the left rim.
-            static int draws = 0;
-            ++draws;
-            if (draws <= 300 || draws % 100 == 0) {
-                Render::GL::g_pHyprOpenGL->bindFramebuffer(GL_READ_FRAMEBUFFER, dstGL->getFBID());
-                const int sx = sc<int>(m_data.box.x + 12.0);
-                const int sy = sc<int>(H - (m_data.box.y + m_data.box.h * 0.5));
-                unsigned char px[4] = {0, 0, 0, 0};
-                glReadPixels(sx, sy, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
-                // Far corner (10,10 from the top-left) sits outside the window: it must show the wallpaper.
-                unsigned char corner[4] = {0, 0, 0, 0};
-                glReadPixels(10, H - 10, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, corner);
-                src->bind();
-                diag("glass draws=" + std::to_string(draws) + " snapshot sample=" + std::to_string(px[0]) + "," + std::to_string(px[1]) + "," + std::to_string(px[2]) +
-                     "," + std::to_string(px[3]) + " corner=" + std::to_string(corner[0]) + "," + std::to_string(corner[1]) + "," + std::to_string(corner[2]) + " box=" + std::to_string(sc<int>(m_data.box.x)) + "," + std::to_string(sc<int>(m_data.box.y)) + " " +
-                     std::to_string(sc<int>(m_data.box.w)) + "x" + std::to_string(sc<int>(m_data.box.h)) + " fb=" + std::to_string(W) + "x" + std::to_string(H));
-            }
-
-            // Probe only (HG_PROBE_MAGENTA): paint the glass box magenta right where the pass runs.
-            // If the window covers it in the final frame, the window is drawn after the glass.
-            if (std::getenv("HG_PROBE_MAGENTA")) {
-                src->bind();
-                glEnable(GL_SCISSOR_TEST);
-                glScissor(sc<int>(m_data.box.x), sc<int>(H - m_data.box.y - m_data.box.h), sc<int>(m_data.box.w), sc<int>(m_data.box.h));
-                glClearColor(1.0F, 0.0F, 1.0F, 1.0F);
-                glClear(GL_COLOR_BUFFER_BIT);
-                glDisable(GL_SCISSOR_TEST);
-                return {};
-            }
 
             const auto tex = g_snapshotFB->getTexture();
             if (!tex || !tex->ok())
                 return {};
-
-            diag("draw entered");
-            if (!ensureGlassProgram()) {
-                diag("ensureGlassProgram failed");
+            if (!ensureGlassProgram())
                 return {};
-            }
-            if (!m_data.windowTex || !m_data.windowTex->ok()) {
-                static bool warned = false;
-                if (!warned) {
-                    warned = true;
-                    diag("window texture missing, glass skipped");
-                }
+            if (!m_data.windowTex || !m_data.windowTex->ok())
                 return {};
-            }
-            {
-                static bool loggedDraw = false;
-                if (!loggedDraw) {
-                    loggedDraw = true;
-                    diag("glass pass drawing windowTex format=0x" + std::to_string(m_data.windowTex->m_drmFormat) + " size=" + std::to_string(sc<int>(m_data.windowTex->m_size.x)) + "x" + std::to_string(sc<int>(m_data.windowTex->m_size.y)) + " (XR24=0x34325258 AR24=0x34325241)");
-                }
-            }
 
             const auto verts = buildLensMesh(m_data.box, tex->m_size, m_data.scale, Vector2D{0.0, 0.0});
             const double r   = BLUR_DEVICE_PX * m_data.scale;
@@ -492,56 +431,6 @@ void main() {
 
       private:
         SData m_data;
-    };
-
-    // Probe only (HG_PROBE_ORDER): reads the window's pixel when the pass reaches this element.
-    // Markers at several stages show when the window content is already in the frame.
-    class COrderProbeElement : public IPassElement {
-      public:
-        explicit COrderProbeElement(std::string tag) : m_tag(std::move(tag)) {}
-
-        std::vector<UP<IPassElement>> draw(Render::CRenderContext& ctx) override {
-            static int seq = 0;
-            const auto fb = ctx.m_data.currentFB;
-            if (!fb)
-                return {};
-            const int H = sc<int>(fb->m_size.y);
-            fb->bind();
-            unsigned char inside[4] = {0, 0, 0, 0};
-            unsigned char corner[4] = {0, 0, 0, 0};
-            glReadPixels(213, H - 384, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, inside);
-            glReadPixels(10, H - 10, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, corner);
-            diag("order seq=" + std::to_string(++seq) + " at=" + m_tag + " inside=" + std::to_string(inside[0]) + "," + std::to_string(inside[1]) + "," + std::to_string(inside[2]) +
-                 " corner=" + std::to_string(corner[0]) + "," + std::to_string(corner[1]) + "," + std::to_string(corner[2]));
-            return {};
-        }
-
-        bool needsLiveBlur(Render::CRenderContext& ctx) override {
-            return false;
-        }
-
-        bool needsPrecomputeBlur(Render::CRenderContext& ctx) override {
-            return false;
-        }
-
-        const char* passName() override {
-            return "COrderProbeElement";
-        }
-
-        ePassElementType type() override {
-            return EK_CUSTOM;
-        }
-
-        bool undiscardable(Render::CRenderContext& ctx) override {
-            return true;
-        }
-
-        std::optional<CBox> boundingBox(Render::CRenderContext& ctx) override {
-            return std::nullopt;
-        }
-
-      private:
-        std::string m_tag;
     };
 
     // Queues the glass for one window. Called at RENDER_PRE_WINDOWS, so the glass is in the frame
