@@ -446,7 +446,11 @@ void main() {
     void onRenderStage(Event::SRenderStageEvent ev) {
         if (ev.stage == RENDER_PRE_WINDOW)
             diag("stage PRE_WINDOW seen");
-        if (ev.stage != RENDER_PRE_WINDOW || !ev.context || !ev.monitor)
+        // Probe only (HG_PROBE_POST): insert the magenta probe after the window instead of before it.
+        const bool postProbe = std::getenv("HG_PROBE_POST") != nullptr;
+        if (postProbe ? ev.stage != RENDER_POST_WINDOW : ev.stage != RENDER_PRE_WINDOW)
+            return;
+        if (!ev.context || !ev.monitor)
             return;
 
         auto& ctx    = ev.context->get();

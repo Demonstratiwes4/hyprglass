@@ -42,17 +42,18 @@ if section == "A":
     stages = []
     for name in ["hl.path", "hyprglass.so"]:
         stages.append("%s=%s" % (name, os.path.exists(os.path.join(tmp, name))))
-    for mode in ["off", "on", "magenta"]:
+    for mode in ["off", "on", "magenta", "post"]:
         stages.append("shot-%s.png=%s" % (mode, os.path.exists(os.path.join(out, "shot-%s.png" % mode))))
     emit("pixel-stages", "\n".join(stages), 800)
 
     try:
         from PIL import Image
-        im = Image.open(os.path.join(out, "shot-magenta.png")).convert("RGB")
-        pts = [(241, 241), (501, 401), (763, 507), (213, 384), (10, 10)]
-        emit("magenta-probe", " ".join("%s=%s" % (p, im.getpixel(p)) for p in pts), 500)
+        pts = [(241, 241), (501, 401), (213, 384), (10, 10)]
+        for name in ["magenta", "post"]:
+            im = Image.open(os.path.join(out, "shot-%s.png" % name)).convert("RGB")
+            emit("probe-" + name, " ".join("%s=%s" % (p, im.getpixel(p)) for p in pts), 300)
     except Exception as e:
-        emit("magenta-probe", "error: %s" % e, 500)
+        emit("probe-error", "error: %s" % e, 300)
 
 elif section == "B":
     for mode in ["off", "on"]:
