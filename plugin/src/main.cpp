@@ -7,6 +7,7 @@
 //   3. the window is then drawn over it; window transparency (opacity < 1) lets the glass show through.
 // Not done yet: per-pixel specular rim, chromatic dispersion, rounded corner clipping.
 
+#include <cstdlib>
 #include <hyprland/src/plugins/PluginAPI.hpp>
 #include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/render/Context.hpp>
@@ -332,6 +333,18 @@ void main() {
                 diag("glass draws=" + std::to_string(draws) + " snapshot sample=" + std::to_string(px[0]) + "," + std::to_string(px[1]) + "," + std::to_string(px[2]) +
                      "," + std::to_string(px[3]) + " corner=" + std::to_string(corner[0]) + "," + std::to_string(corner[1]) + "," + std::to_string(corner[2]) + " box=" + std::to_string(sc<int>(m_data.box.x)) + "," + std::to_string(sc<int>(m_data.box.y)) + " " +
                      std::to_string(sc<int>(m_data.box.w)) + "x" + std::to_string(sc<int>(m_data.box.h)) + " fb=" + std::to_string(W) + "x" + std::to_string(H));
+            }
+
+            // Probe only (HG_PROBE_MAGENTA): paint the glass box magenta right where the pass runs.
+            // If the window covers it in the final frame, the window is drawn after the glass.
+            if (std::getenv("HG_PROBE_MAGENTA")) {
+                src->bind();
+                glEnable(GL_SCISSOR_TEST);
+                glScissor(sc<int>(m_data.box.x), sc<int>(H - m_data.box.y - m_data.box.h), sc<int>(m_data.box.w), sc<int>(m_data.box.h));
+                glClearColor(1.0F, 0.0F, 1.0F, 1.0F);
+                glClear(GL_COLOR_BUFFER_BIT);
+                glDisable(GL_SCISSOR_TEST);
+                return {};
             }
 
             const auto tex = g_snapshotFB->getTexture();

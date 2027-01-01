@@ -68,6 +68,15 @@ for f in home_crash:
     crash += "== %s\n%s\n" % (f, read(f, 1200))
 emit("crash-reports", crash or "none", 2000)
 
+# 5b. Magenta probe: what is inside the glass box in the final frame.
+try:
+    from PIL import Image
+    im = Image.open(os.path.join(out, "shot-magenta.png")).convert("RGB")
+    pts = [(241, 241), (501, 401), (763, 507), (213, 384), (10, 10)]
+    emit("magenta-probe", " ".join("%s=%s" % (p, im.getpixel(p)) for p in pts), 500)
+except Exception as e:
+    emit("magenta-probe", "error: %s" % e, 500)
+
 # 6. Build logs.
 emit("mesa-build", read(os.path.join(tmp, "mesa-build.txt"), 600), 600)
 emit("tools-build", read(os.path.join(tmp, "tools-build.txt"), 600), 600)
