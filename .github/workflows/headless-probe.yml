@@ -65,7 +65,8 @@ jobs:
           SWAYBG="$(nix build nixpkgs#swaybg --no-link --print-out-paths 2>>"$RUNNER_TEMP/tools-build.txt" | head -1)/bin/swaybg"
           GRIM="$(nix build nixpkgs#grim --no-link --print-out-paths 2>>"$RUNNER_TEMP/tools-build.txt" | head -1)"
           pip install -q pillow 2>>"$RUNNER_TEMP/tools-build.txt" || pip install -q --break-system-packages pillow 2>>"$RUNNER_TEMP/tools-build.txt" || true
-          export HL MESA FOOT SWAYBG GRIM
+          GDB="$(nix build nixpkgs#gdb --no-link --print-out-paths 2>>"$RUNNER_TEMP/tools-build.txt" | head -1)/bin/gdb"
+          export HL MESA FOOT SWAYBG GRIM GDB
           export PLUGIN_SO="$RUNNER_TEMP/hyprglass.so"
           export BG="$RUNNER_TEMP/bg.png"
           OUT="$RUNNER_TEMP/probe"

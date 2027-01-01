@@ -35,7 +35,11 @@ export GBM_BACKENDS_PATH="$MESA/lib/gbm"
 export LIBGL_DRIVERS_PATH="$MESA/lib/dri"
 export __EGL_VENDOR_LIBRARY_DIRS="$MESA/share/glvnd/egl_vendor.d"
 
-"$BIN" -c "$CFG" > "$OUT/hypr-$MODE.out" 2>&1 < /dev/null 3>&- 4>&- &
+if [ -n "${GDB:-}" ] && [ -x "${GDB:-/nonexistent}" ]; then
+  "$GDB" -batch -ex "set pagination off" -ex run -ex "thread apply all bt 30" --args "$BIN" -c "$CFG" > "$OUT/hypr-$MODE.out" 2>&1 < /dev/null 3>&- 4>&- &
+else
+  "$BIN" -c "$CFG" > "$OUT/hypr-$MODE.out" 2>&1 < /dev/null 3>&- 4>&- &
+fi
 PID=$!
 
 sleep 30
