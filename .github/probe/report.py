@@ -67,6 +67,15 @@ elif section == "B":
         emit("clients-" + mode, read(os.path.join(out, "clients-%s.txt" % mode), 500), 500)
         emit("glass-log-" + mode, read(os.path.join(out, "glass-%s.log" % mode), 800), 800)
     emit("hypr-out-magenta", read(os.path.join(out, "hypr-magenta.out"), 600), 600)
+    # Pass order: marker elements and the glass pass, in execution order.
+    lines = []
+    try:
+        for line in open(os.path.join(out, "glass-order.log"), errors="replace"):
+            if "order seq=" in line or "glass draws=" in line:
+                lines.append(line.strip())
+    except Exception as e:
+        lines = ["unreadable: %s" % e]
+    emit("order-log", "\n".join(lines[:60]), 1500)
 
 else:
     hits = []

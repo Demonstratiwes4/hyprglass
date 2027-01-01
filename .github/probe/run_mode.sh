@@ -20,7 +20,7 @@ CFG="$OUT/hypr-$MODE.lua"
 {
   echo 'hl.monitor({ output = "", mode = "1024x768@60", position = "0x0", scale = 1 })'
   echo 'hl.config({ general = { gaps_out = 200, gaps_in = 0 }, debug = { damage_tracking = 0 } })'
-  if [ "$MODE" = "on" ] || [ "$MODE" = "magenta" ] || [ "$MODE" = "post" ]; then
+  if [ "$MODE" = "on" ] || [ "$MODE" = "magenta" ] || [ "$MODE" = "post" ] || [ "$MODE" = "order" ]; then
     echo "hl.plugin.load(\"$PLUGIN_SO\")"
   fi
   echo "hl.on(\"hyprland.start\", function() hl.exec_cmd(\"$SWAYBG -i $BG -m fill\") hl.exec_cmd(\"$FOOT/bin/foot -o colors.background=000000 -o colors.foreground=ffffff -o colors.alpha=0.5 sh -c 'for i in 1 2 3 4 5 6; do echo HELLO WORLD TEST \$i; done; sleep 900'\") end)"
@@ -37,6 +37,7 @@ echo "pinned render card: ${PIN:-none}" > "$OUT/pin-$MODE.txt"
 if [ -n "$PIN" ]; then export AQ_DRM_DEVICES="$PIN"; fi
 if [ "$MODE" = "magenta" ] || [ "$MODE" = "post" ]; then export HG_PROBE_MAGENTA=1; fi
 if [ "$MODE" = "post" ]; then export HG_PROBE_POST=1; fi
+if [ "$MODE" = "order" ]; then export HG_PROBE_ORDER=1; fi
 export HYPRLAND_HEADLESS_ONLY=1
 export WLR_BACKENDS=headless
 export WLR_LIBINPUT_NO_DEVICES=1

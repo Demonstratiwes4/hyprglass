@@ -443,9 +443,72 @@ void main() {
         SData m_data;
     };
 
+    // Probe only (HG_PROBE_ORDER): reads the window's pixel when the pass reaches this element.
+    // Markers at several stages show when the window content is already in the frame.
+    class COrderProbeElement : public IPassElement {
+      public:
+        explicit COrderProbeElement(std::string tag) : m_tag(std::move(tag)) {}
+
+        std::vector<UP<IPassElement>> draw(Render::CRenderContext& ctx) override {
+            static int seq = 0;
+            const auto fb = ctx.m_data.currentFB;
+            if (!fb)
+                return {};
+            const int H = sc<int>(fb->m_size.y);
+            fb->bind();
+            unsigned char inside[4] = {0, 0, 0, 0};
+            unsigned char corner[4] = {0, 0, 0, 0};
+            glReadPixels(213, H - 384, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, inside);
+            glReadPixels(10, H - 10, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, corner);
+            diag("order seq=" + std::to_string(++seq) + " at=" + m_tag + " inside=" + std::to_string(inside[0]) + "," + std::to_string(inside[1]) + "," + std::to_string(inside[2]) +
+                 " corner=" + std::to_string(corner[0]) + "," + std::to_string(corner[1]) + "," + std::to_string(corner[2]));
+            return {};
+        }
+
+        bool needsLiveBlur(Render::CRenderContext& ctx) override {
+            return false;
+        }
+
+        bool needsPrecomputeBlur(Render::CRenderContext& ctx) override {
+            return false;
+        }
+
+        const char* passName() override {
+            return "COrderProbeElement";
+        }
+
+        ePassElementType type() override {
+            return EK_CUSTOM;
+        }
+
+        bool undiscardable(Render::CRenderContext& ctx) override {
+            return true;
+        }
+
+        std::optional<CBox> boundingBox(Render::CRenderContext& ctx) override {
+            return std::nullopt;
+        }
+
+      private:
+        std::string m_tag;
+    };
+
     void onRenderStage(Event::SRenderStageEvent ev) {
         if (ev.stage == RENDER_PRE_WINDOW)
             diag("stage PRE_WINDOW seen");
+        if (std::getenv("HG_PROBE_ORDER") && ev.context && ev.monitor) {
+            const char* tag = nullptr;
+            if (ev.stage == RENDER_PRE_WINDOWS)
+                tag = "PRE_WINDOWS";
+            else if (ev.stage == RENDER_PRE_WINDOW)
+                tag = "PRE_WINDOW";
+            else if (ev.stage == RENDER_POST_WINDOW)
+                tag = "POST_WINDOW";
+            else if (ev.stage == RENDER_POST_WINDOWS)
+                tag = "POST_WINDOWS";
+            if (tag)
+                g_pHyprRenderer->addPassElement(ev.context->get(), makeUnique<COrderProbeElement>(tag));
+        }
         // Probe only (HG_PROBE_POST): insert the magenta probe after the window instead of before it.
         const bool postProbe = std::getenv("HG_PROBE_POST") != nullptr;
         if (postProbe ? ev.stage != RENDER_POST_WINDOW : ev.stage != RENDER_PRE_WINDOW)
