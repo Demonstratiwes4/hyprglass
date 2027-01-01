@@ -44,6 +44,10 @@ export HYPRLAND_INSTANCE_SIGNATURE="$(ls /tmp/hx/hypr 2>/dev/null | head -1)"
 WL="$(ls /tmp/hx | grep -E '^wayland-[0-9]+$' | head -1)"
 "$HL/bin/hyprctl" clients > "$OUT/clients-$MODE.txt" 2>&1 || true
 "$HL/bin/hyprctl" plugin list > "$OUT/plugins-$MODE.txt" 2>&1 || true
+"$HL/bin/hyprctl" dispatch "hl.dsp.force_renderer_reload()" > "$OUT/reload-$MODE.txt" 2>&1 || true
+sleep 2
+"$HL/bin/hyprctl" dispatch "hl.dsp.force_renderer_reload()" >> "$OUT/reload-$MODE.txt" 2>&1 || true
+sleep 1
 WAYLAND_DISPLAY="$WL" "$GRIM/bin/grim" -o Virtual-1 "$OUT/shot-$MODE.png" > "$OUT/grim-$MODE.txt" 2>&1 \
   || WAYLAND_DISPLAY="$WL" "$GRIM/bin/grim" "$OUT/shot-$MODE.png" >> "$OUT/grim-$MODE.txt" 2>&1 || true
 
