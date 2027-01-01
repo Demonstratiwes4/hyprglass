@@ -49,9 +49,14 @@ if section == "A":
     try:
         from PIL import Image
         pts = [(241, 241), (501, 401), (213, 384), (10, 10)]
-        for name in ["magenta", "post"]:
+        for name in ["off", "on", "magenta", "post"]:
             im = Image.open(os.path.join(out, "shot-%s.png" % name)).convert("RGB")
-            emit("probe-" + name, " ".join("%s=%s" % (p, im.getpixel(p)) for p in pts), 300)
+            white = sum(1 for x in range(201, 823, 2) for y in range(201, 567, 2)
+                        if min(im.getpixel((x, y))) > 200)
+            magenta = sum(1 for x in range(201, 823, 2) for y in range(201, 567, 2)
+                          if im.getpixel((x, y)) == (255, 0, 255))
+            emit("probe-" + name, "white_in_window=%d magenta_in_window=%d %s" % (
+                white, magenta, " ".join("%s=%s" % (p, im.getpixel(p)) for p in pts)), 300)
     except Exception as e:
         emit("probe-error", "error: %s" % e, 300)
 
