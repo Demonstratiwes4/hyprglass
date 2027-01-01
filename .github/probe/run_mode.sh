@@ -55,7 +55,15 @@ else
 fi
 PID=$!
 
-sleep 30
+# Wait until the compositor answers on its socket (start-up can take a while on this runner).
+READY=0
+for i in $(seq 1 60); do
+  SIG="$(ls /tmp/hx/hypr 2>/dev/null | head -1)"
+  if [ -n "$SIG" ] && HYPRLAND_INSTANCE_SIGNATURE="$SIG" "$HL/bin/hyprctl" version >/dev/null 2>&1; then READY=1; break; fi
+  if ! kill -0 "$PID" 2>/dev/null; then break; fi
+  sleep 2
+done
+echo "ready=$READY after ${i} polls" > "$OUT/ready-$MODE.txt"
 
 export HYPRLAND_INSTANCE_SIGNATURE="$(ls /tmp/hx/hypr 2>/dev/null | head -1)"
 WL="$(ls /tmp/hx | grep -E '^wayland-[0-9]+$' | head -1)"
