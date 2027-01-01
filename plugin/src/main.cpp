@@ -325,9 +325,12 @@ void main() {
                 const int sy = sc<int>(H - (m_data.box.y + m_data.box.h * 0.5));
                 unsigned char px[4] = {0, 0, 0, 0};
                 glReadPixels(sx, sy, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
+                // Far corner (10,10 from the top-left) sits outside the window: it must show the wallpaper.
+                unsigned char corner[4] = {0, 0, 0, 0};
+                glReadPixels(10, H - 10, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, corner);
                 src->bind();
                 diag("glass draws=" + std::to_string(draws) + " snapshot sample=" + std::to_string(px[0]) + "," + std::to_string(px[1]) + "," + std::to_string(px[2]) +
-                     "," + std::to_string(px[3]) + " box=" + std::to_string(sc<int>(m_data.box.x)) + "," + std::to_string(sc<int>(m_data.box.y)) + " " +
+                     "," + std::to_string(px[3]) + " corner=" + std::to_string(corner[0]) + "," + std::to_string(corner[1]) + "," + std::to_string(corner[2]) + " box=" + std::to_string(sc<int>(m_data.box.x)) + "," + std::to_string(sc<int>(m_data.box.y)) + " " +
                      std::to_string(sc<int>(m_data.box.w)) + "x" + std::to_string(sc<int>(m_data.box.h)) + " fb=" + std::to_string(W) + "x" + std::to_string(H));
             }
 
