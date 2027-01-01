@@ -4,3 +4,4 @@
 /dist
 /packaging/build
 hyprglass.so
+__pycache__/
