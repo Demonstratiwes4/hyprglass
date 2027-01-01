@@ -49,9 +49,10 @@ jobs:
           ls -la /dev/dri || true
 
       - name: Pixel test (glass on vs off)
+        timeout-minutes: 30
         run: |
+          # All output goes to files; the Report step publishes them even if this step is killed.
           set +e
-          exec 3>&1
           exec > "$RUNNER_TEMP/pixel.log" 2>&1
           HL="$(cat hl.path)"
           # Mesa with a GBM backend: the Nix Mesa in the Hyprland closure has none on this runner.
@@ -80,55 +81,11 @@ jobs:
           done
           timeout 120 python3 .github/probe/compare.py "$OUT" 2>&1
           echo "pixel step done"
-          grep "^::notice" "$RUNNER_TEMP/pixel.log" >&3 || true
-          for f in "$OUT"/hypr-*.out; do echo "== $f"; tail -c 1200 "$f"; echo; done > "$RUNNER_TEMP/houts.txt" 2>&1 || true
-          grep -i "swaybg\|layer\|wayland\|fail\|error\|foot" "$OUT"/hypr-on.out | tail -c 1500 > "$RUNNER_TEMP/swaybg.txt" 2>&1 || true
-          python3 - "$RUNNER_TEMP/swaybg.txt" >&3 <<'PY'
-          import sys
-          t = open(sys.argv[1], errors="replace").read()[-1500:] or "no matches"
-          msg = t.replace("%", "%25").replace("\\r", "%0D").replace("\\n", "%0A")
-          print("::notice title=pixel-swaybg::" + msg)
-          PY
-          for f in "$HOME"/.cache/hyprland/hyprlandCrashReport*.txt; do echo "== crash $f"; head -c 1800 "$f"; echo; done > "$RUNNER_TEMP/crash.txt" 2>&1 || true
-          python3 - "$RUNNER_TEMP/crash.txt" >&3 <<'PY'
-          import sys
-          t = open(sys.argv[1], errors="replace").read()[-2400:]
-          msg = t.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-          print("::notice title=pixel-crash::" + msg)
-          PY
-          python3 - "$RUNNER_TEMP/houts.txt" >&3 <<'PY'
-          import sys
-          t = open(sys.argv[1], errors="replace").read()[-2400:]
-          msg = t.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-          print("::notice title=pixel-hypr-out::" + msg)
-          PY
-          python3 - "$RUNNER_TEMP/pixel.log" >&3 <<'PY'
-          import sys
-          t = open(sys.argv[1], errors="replace").read()[-2500:]
-          msg = t.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-          print("::notice title=pixel-log::" + msg)
-          PY
-          # Reports for the annotations (only the parts that matter, GitHub truncates long messages).
-          python3 - "$OUT" "$RUNNER_TEMP" <<'PY'
-          import os, sys
-          out, tmp = sys.argv[1], sys.argv[2]
-          def rd(path, limit):
-              try:
-                  return open(path, errors="replace").read()[-limit:]
-              except Exception as e:
-                  return "unreadable: %s" % e
-          def emit(title, text, limit=3000):
-              text = text[-limit:]
-              msg = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-              print("::notice title=%s::%s" % (title, msg))
-          emit("plugins-on", rd(os.path.join(out, "plugins-on.txt"), 800), 800)
-          emit("glass-on-log", rd(os.path.join(out, "glass-on.log"), 800), 800)
-          emit("clients-on", rd(os.path.join(out, "clients-on.txt"), 600), 600)
-          emit("mesa-build", rd(os.path.join(tmp, "mesa-build.txt"), 600), 600)
-          emit("tools-build", rd(os.path.join(tmp, "tools-build.txt"), 600), 600)
-          emit("hypr-on-tail", rd(os.path.join(out, "hypr-on.out"), 900), 900)
-          PY
           exit 0
+
+      - name: Report
+        if: always()
+        run: python3 .github/probe/report.py "$RUNNER_TEMP"
 
       - name: Upload logs
         if: always()
