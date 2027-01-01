@@ -83,9 +83,15 @@ jobs:
           echo "pixel step done"
           exit 0
 
-      - name: Report
+      - name: Report A
         if: always()
-        run: python3 .github/probe/report.py "$RUNNER_TEMP"
+        run: python3 .github/probe/report.py "$RUNNER_TEMP" A
+      - name: Report B
+        if: always()
+        run: python3 .github/probe/report.py "$RUNNER_TEMP" B
+      - name: Report C
+        if: always()
+        run: python3 .github/probe/report.py "$RUNNER_TEMP" C
 
       - name: Upload logs
         if: always()
