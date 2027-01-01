@@ -368,7 +368,7 @@ void main() {
                 static bool loggedDraw = false;
                 if (!loggedDraw) {
                     loggedDraw = true;
-                    diag("glass pass drawing");
+                    diag("glass pass drawing windowTex format=0x" + std::to_string(m_data.windowTex->m_drmFormat) + " size=" + std::to_string(sc<int>(m_data.windowTex->m_size.x)) + "x" + std::to_string(sc<int>(m_data.windowTex->m_size.y)) + " (XR24=0x34325258 AR24=0x34325241)");
                 }
             }
 
