@@ -71,7 +71,7 @@ elif section == "B":
     lines = []
     try:
         for line in open(os.path.join(out, "glass-order.log"), errors="replace"):
-            if "order seq=" in line or "glass draws=" in line:
+            if "order seq=" in line or "glass draws=" in line or "glass pass drawing" in line:
                 lines.append(line.strip())
     except Exception as e:
         lines = ["unreadable: %s" % e]
