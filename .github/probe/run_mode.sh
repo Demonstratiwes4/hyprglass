@@ -24,7 +24,7 @@ CFG="$OUT/hypr-$MODE.lua"
   if [ "$MODE" = "on" ] || [ "$MODE" = "magenta" ] || [ "$MODE" = "post" ] || [ "$MODE" = "order" ]; then
     echo "hl.plugin.load(\"$PLUGIN_SO\")"
   fi
-  echo "hl.on(\"hyprland.start\", function() hl.exec_cmd(\"$SWAYBG -i $BG -m fill\") hl.exec_cmd(\"$FOOT/bin/foot -o colors.background=000000 -o colors.foreground=ffffff -o colors.alpha=0.5 sh -c 'for i in 1 2 3 4 5 6; do echo HELLO WORLD TEST \$i; done; sleep 900'\") end)"
+  echo "hl.on(\"hyprland.start\", function() hl.exec_cmd(\"$SWAYBG -i $BG -m fill\") hl.exec_cmd(\"$FOOT/bin/foot -o colors.background=000000 -o colors.foreground=ffffff -o colors.alpha=0.0 sh -c 'for i in 1 2 3 4 5 6; do echo HELLO WORLD TEST \$i; done; sleep 900'\") end)"
 } > "$CFG"
 
 # Pin the render device: EGL init aborts on some of the virtual DRM nodes, so use the real
