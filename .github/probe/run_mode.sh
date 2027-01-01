@@ -26,6 +26,15 @@ CFG="$OUT/hypr-$MODE.lua"
   echo "hl.on(\"hyprland.start\", function() hl.exec_cmd(\"$SWAYBG -i $BG -m fill\") hl.exec_cmd(\"$FOOT/bin/foot -o colors.background=000000 -o colors.foreground=ffffff -o colors.alpha=0.5 sh -c 'for i in 1 2 3 4 5 6; do echo HELLO WORLD TEST \$i; done; sleep 900'\") end)"
 } > "$CFG"
 
+# Pin the render device: EGL init aborts on some of the virtual DRM nodes, so use the real
+# (hyperv) card and skip vkms/vgem.
+PIN=""
+for c in /dev/dri/card*; do
+  drv="$(basename "$(readlink -f "/sys/class/drm/$(basename "$c")/device/driver" 2>/dev/null)" 2>/dev/null)"
+  if [ -n "$drv" ] && [ "$drv" != "vkms" ] && [ "$drv" != "vgem" ] && [ -z "$PIN" ]; then PIN="$c"; fi
+done
+echo "pinned render card: ${PIN:-none}" > "$OUT/pin-$MODE.txt"
+if [ -n "$PIN" ]; then export AQ_DRM_DEVICES="$PIN"; fi
 export HYPRLAND_HEADLESS_ONLY=1
 export WLR_BACKENDS=headless
 export WLR_LIBINPUT_NO_DEVICES=1
