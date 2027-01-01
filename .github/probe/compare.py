@@ -67,6 +67,7 @@ note("pixel-geometry", "image=%dx%d window=(%d,%d %dx%d)" % (W, H, x, y, w, h))
 
 _, mask = diff_mask(on, off)
 px_off = off.load()
+px_on = on.load()
 
 # Window interior, split into: bright text (white on black in the reference run), the bevel band
 # near the window edge, and the calm interior. Outside the window: sanity ring.
