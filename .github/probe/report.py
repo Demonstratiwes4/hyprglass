@@ -42,7 +42,7 @@ if section == "A":
     stages = []
     for name in ["hl.path", "hyprglass.so"]:
         stages.append("%s=%s" % (name, os.path.exists(os.path.join(tmp, name))))
-    for mode in ["off", "on", "magenta", "post"]:
+    for mode in ["off", "on", "ref", "magenta", "post"]:
         stages.append("shot-%s.png=%s" % (mode, os.path.exists(os.path.join(out, "shot-%s.png" % mode))))
     emit("pixel-stages", "\n".join(stages), 800)
 
