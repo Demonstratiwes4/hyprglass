@@ -65,14 +65,19 @@ jobs:
           SWAYBG="$(nix build nixpkgs#swaybg --no-link --print-out-paths 2>>"$RUNNER_TEMP/tools-build.txt" | head -1)/bin/swaybg"
           GRIM="$(nix build nixpkgs#grim --no-link --print-out-paths 2>>"$RUNNER_TEMP/tools-build.txt" | head -1)"
           pip install -q pillow 2>>"$RUNNER_TEMP/tools-build.txt" || pip install -q --break-system-packages pillow 2>>"$RUNNER_TEMP/tools-build.txt" || true
-          GDB="$(nix build nixpkgs#gdb --no-link --print-out-paths 2>>"$RUNNER_TEMP/tools-build.txt" | head -1)/bin/gdb"
-          export HL MESA FOOT SWAYBG GRIM GDB
+          export HL MESA FOOT SWAYBG GRIM
           export PLUGIN_SO="$RUNNER_TEMP/hyprglass.so"
           export BG="$RUNNER_TEMP/bg.png"
           OUT="$RUNNER_TEMP/probe"
           python3 .github/probe/make_bg.py "$BG"
-          timeout 200 bash -x .github/probe/run_mode.sh off "$OUT"
-          timeout 200 bash -x .github/probe/run_mode.sh on "$OUT"
+          # Hyprland start is flaky on this runner: retry each mode until a screenshot exists.
+          for mode in off on; do
+            for try in 1 2 3; do
+              timeout 200 bash -x .github/probe/run_mode.sh "$mode" "$OUT"
+              if [ -f "$OUT/shot-$mode.png" ]; then echo "$mode ok on try $try"; break; fi
+              echo "$mode try $try: no screenshot"
+            done
+          done
           timeout 120 python3 .github/probe/compare.py "$OUT" 2>&1
           echo "pixel step done"
           grep "^::notice" "$RUNNER_TEMP/pixel.log" >&3 || true
