@@ -17,6 +17,8 @@
 #include <hyprland/src/protocols/types/SurfaceState.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
 #include <hyprland/src/render/pass/RectPassElement.hpp>
+#include <hyprland/src/desktop/state/WindowState.hpp>
+#include <hyprland/src/desktop/view/window/Window.hpp>
 #include <hyprland/src/render/pass/PassElement.hpp>
 #include <hyprland/src/helpers/DeformableMesh.hpp>
 #include <hyprland/src/desktop/view/window/Window.hpp>
@@ -542,69 +544,41 @@ void main() {
         std::string m_tag;
     };
 
-    void onRenderStage(Event::SRenderStageEvent ev) {
-        if (ev.stage == RENDER_PRE_WINDOW)
-            diag("stage PRE_WINDOW seen");
-        if (ev.stage == RENDER_PRE_WINDOWS && ev.context && ev.monitor)
-            g_pHyprRenderer->addPassElement(ev.context->get(), makeUnique<CBackdropCopyElement>());
-        if (std::getenv("HG_PROBE_ORDER") && ev.context && ev.monitor) {
-            const char* tag = nullptr;
-            if (ev.stage == RENDER_PRE_WINDOWS)
-                tag = "PRE_WINDOWS";
-            else if (ev.stage == RENDER_PRE_WINDOW)
-                tag = "PRE_WINDOW";
-            else if (ev.stage == RENDER_POST_WINDOW)
-                tag = "POST_WINDOW";
-            else if (ev.stage == RENDER_POST_WINDOWS)
-                tag = "POST_WINDOWS";
-            if (tag)
-                g_pHyprRenderer->addPassElement(ev.context->get(), makeUnique<COrderProbeElement>(tag));
-        }
-        // Probe only (HG_PROBE_POST): insert the magenta probe after the window instead of before it.
-        const bool postProbe = std::getenv("HG_PROBE_POST") != nullptr;
-        if (postProbe ? ev.stage != RENDER_POST_WINDOW : ev.stage != RENDER_PRE_WINDOW)
+    // Queues the glass for one window. Called at RENDER_PRE_WINDOWS, so the glass is in the frame
+    // before any window is drawn and the windows are composited on top of it.
+    void addGlassFor(Render::CRenderContext& ctx, const PHLMONITOR& monitor, const PHLWINDOW& window) {
+        if (!window->wlSurface() || !window->wlSurface()->resource())
             return;
-        if (!ev.context || !ev.monitor)
-            return;
-
-        auto& ctx    = ev.context->get();
-        auto  window = ctx.m_data.currentWindow.lock();
-        if (!window) {
-            diag("PRE_WINDOW without currentWindow");
-            return;
-        }
-        diag("PRE_WINDOW with window");
-
-        // Glass replaces Hyprland's own blur for this window. Without noblur, Hyprland composites the
-        // window against its pre-frame blur cache, which does not contain the glass (hyprnux/hyprglass #46).
-        if (window->m_ruleApplicator && !window->m_ruleApplicator->noBlur().valueOrDefault())
-            window->m_ruleApplicator->noBlur().set(true, Desktop::Types::PRIORITY_SET_PROP);
-
-        const auto scale = ev.monitor->m_scale;
+        const auto scale = monitor->m_scale;
         const auto pos   = window->position(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
         const auto size  = window->size(Desktop::View::IGeometric::GEOMETRIC_CURRENT);
 
         CGlassPassElement::SData data;
-        data.box   = CBox{Vector2D{(pos.x - ev.monitor->m_position.x) * scale, (pos.y - ev.monitor->m_position.y) * scale},
+        data.box   = CBox{Vector2D{(pos.x - monitor->m_position.x) * scale, (pos.y - monitor->m_position.y) * scale},
                           Vector2D{size.x * scale, size.y * scale}};
         data.scale = scale;
         data.owner = window;
-        if (!window->wlSurface() || !window->wlSurface()->resource()) {
-            diag("window has no surface resource");
-            return;
-        }
         data.windowTex = window->wlSurface()->resource()->m_current.texture;
-        if (data.windowTex) {
-            diag("glass window surface tex size=" + std::to_string(sc<int>(data.windowTex->m_size.x)) + "x" + std::to_string(sc<int>(data.windowTex->m_size.y)) +
-                 " bufferSize=" + std::to_string(sc<int>(window->wlSurface()->resource()->m_current.bufferSize.x)) + "x" +
-                 std::to_string(sc<int>(window->wlSurface()->resource()->m_current.bufferSize.y)) + " opaque=" + std::to_string(data.windowTex->m_opaque) +
-                 " window size=" + std::to_string(sc<int>(size.x)) + "x" + std::to_string(sc<int>(size.y)));
-        } else
-            diag("glass window surface has no texture");
-
-        // Use the renderer helper: it respects the current (nested) pass, so the glass is inserted
-        // right before this window, not at the top level of the frame.
         g_pHyprRenderer->addPassElement(ctx, makeUnique<CGlassPassElement>(data));
+    }
+
+    void onRenderStage(Event::SRenderStageEvent ev) {
+        if (ev.stage != RENDER_PRE_WINDOWS || !ev.context || !ev.monitor)
+            return;
+        auto& ctx = ev.context->get();
+
+        // Capture the backdrop first, then queue the glass of every window shown on this monitor.
+        g_pHyprRenderer->addPassElement(ctx, makeUnique<CBackdropCopyElement>());
+        for (auto const& w : Desktop::windowState()->windows()) {
+            if (!w || !w->mapped() || w->isHidden())
+                continue;
+            if (!g_pHyprRenderer->shouldRenderWindow(w, ev.monitor))
+                continue;
+            // Glass replaces Hyprland's own blur for this window (hyprnux/hyprglass #46).
+            if (w->m_ruleApplicator && !w->m_ruleApplicator->noBlur().valueOrDefault())
+                w->m_ruleApplicator->noBlur().set(true, Desktop::Types::PRIORITY_SET_PROP);
+            addGlassFor(ctx, ev.monitor, w);
+        }
     }
 } // namespace
 
